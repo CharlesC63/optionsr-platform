@@ -22,7 +22,7 @@
     },
     "schema_version": {
       "type": "integer",
-      "const": 1
+      "enum": [1, 2]
     },
     "emitted_at": {
       "type": "string",
@@ -37,11 +37,11 @@
     },
     "previous_status": {
       "type": "string",
-      "enum": ["candidate", "validated", "live", "deprecated", "cemetery"]
+      "enum": ["candidate", "validated", "live", "deprecated", "cemetery", "research", "paused", "hypothesis_retracted"]
     },
     "new_status": {
       "type": "string",
-      "enum": ["candidate", "validated", "live", "deprecated", "cemetery"]
+      "enum": ["candidate", "validated", "live", "deprecated", "cemetery", "research", "paused", "hypothesis_retracted"]
     },
     "reason": {
       "type": "string",
@@ -64,6 +64,18 @@
       "type": "string",
       "format": "date",
       "description": "Date from which the new status takes effect"
+    },
+    "ev_per_dollar": {
+      "type": ["number", "null"],
+      "description": "Expected value per dollar deployed (v2+)"
+    },
+    "n_live_trades": {
+      "type": ["number", "null"],
+      "description": "Number of live trades executed to date (v2+)"
+    },
+    "sharpe_rolling_63d": {
+      "type": ["number", "null"],
+      "description": "Rolling 63-day realized Sharpe ratio (v2+)"
     }
   }
 }

@@ -77,6 +77,37 @@ class BackpressureError(AgentError):
         self.limit = limit
 
 
+class MoratoriumViolation(AgentError):  # noqa: N818  # 'Violation' is the domain term; not renamed to avoid downstream ripple
+    """Raised when retire_signal() is called for a signal currently under moratorium.
+
+    Attributes:
+        signal_id: The signal that is already under moratorium.
+        existing_entry_date: The retirement date of the existing entry.
+        rejected_retirement_date: The retirement date that was rejected.
+    """
+
+    def __init__(
+        self,
+        signal_id: str,
+        existing_entry_date: str,
+        rejected_retirement_date: str,
+    ) -> None:
+        """Initialise with signal and date information.
+
+        Args:
+            signal_id: Signal ID that is under moratorium.
+            existing_entry_date: Retirement date from the existing cemetery entry.
+            rejected_retirement_date: The rejected retirement date.
+        """
+        super().__init__(
+            f"Moratorium violation: signal {signal_id!r} is already under moratorium "
+            f"(retired {existing_entry_date}, moratorium until after {rejected_retirement_date})"
+        )
+        self.signal_id = signal_id
+        self.existing_entry_date = existing_entry_date
+        self.rejected_retirement_date = rejected_retirement_date
+
+
 class OutboxFullError(AgentError):
     """Raised when a publish is rejected because the outbox has too many
     unprocessed rows and the caller should not proceed with the operation.

@@ -76,7 +76,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-import asyncpg  # type: ignore[import-untyped]
+import asyncpg  # type: ignore[import-untyped,unused-ignore]
 
 from optionsr_agent.schema_loader import SchemaLoader
 
@@ -250,7 +250,7 @@ class OutboxClient:
 
         payload_json = json.dumps(payload)
 
-        async with self._pool.acquire() as conn:
+        async with self._pool.acquire() as conn:  # type: ignore[no-untyped-call,unused-ignore]
             row = await conn.fetchrow(
                 _INSERT_SQL,
                 self._agent_from,
@@ -312,7 +312,7 @@ class OutboxClient:
         processed = 0
         failed: list[dict[str, Any]] = []
 
-        async with self._pool.acquire() as conn, conn.transaction():
+        async with self._pool.acquire() as conn, conn.transaction():  # type: ignore[no-untyped-call,unused-ignore]
             rows = await conn.fetch(_DRAIN_SQL, agent_id, batch_size)
             for row in rows:
                 record = dict(row)
@@ -366,7 +366,7 @@ class OutboxClient:
         Args:
             message_id: ``id`` of the outbox row to mark.
         """
-        async with self._pool.acquire() as conn:
+        async with self._pool.acquire() as conn:  # type: ignore[no-untyped-call,unused-ignore]
             await conn.execute(_MARK_PROCESSED_SQL, message_id)
 
     async def to_dead_letter(self, message_id: int, reason: str) -> int:
@@ -387,7 +387,7 @@ class OutboxClient:
         Raises:
             ValueError: If *message_id* does not exist in ``agent_outbox``.
         """
-        async with self._pool.acquire() as conn, conn.transaction():
+        async with self._pool.acquire() as conn, conn.transaction():  # type: ignore[no-untyped-call,unused-ignore]
             row = await conn.fetchrow(
                 "SELECT * FROM agent_outbox WHERE id = $1 FOR UPDATE",
                 message_id,

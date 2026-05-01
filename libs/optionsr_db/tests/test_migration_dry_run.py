@@ -207,3 +207,251 @@ def test_migration_module_importable():
     assert hasattr(mod, "downgrade")
     assert mod.revision == "0001"
     assert mod.down_revision is None
+
+
+# ---------------------------------------------------------------------------
+# Wave-2 / Quant-D: migration 0003_orchestrator_state tests
+# ---------------------------------------------------------------------------
+
+
+def test_migration_0003_upgrade_runs(alembic_cfg):
+    """upgrade() through migration 0003 completes without exception."""
+    command.upgrade(alembic_cfg, "head")
+
+
+def test_migration_0003_downgrade_runs(alembic_cfg):
+    """downgrade() from migration 0003 completes without exception."""
+    command.upgrade(alembic_cfg, "head")
+    command.downgrade(alembic_cfg, "base")
+
+
+def test_migration_0003_round_trip(alembic_cfg):
+    """upgrade → downgrade → upgrade is idempotent through 0003."""
+    command.upgrade(alembic_cfg, "head")
+    command.downgrade(alembic_cfg, "base")
+    command.upgrade(alembic_cfg, "head")
+
+
+def test_orchestrator_tables_exist_after_0003(alembic_cfg, tmp_path):
+    """Both orchestrator state tables are created by migration 0003."""
+    command.upgrade(alembic_cfg, "head")
+
+    engine = create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+
+    assert "orchestrator_allocation_history" in tables
+    assert "orchestrator_circuit_breaker_history" in tables
+
+
+def test_orchestrator_allocation_history_columns(alembic_cfg, tmp_path):
+    """orchestrator_allocation_history has required columns."""
+    command.upgrade(alembic_cfg, "head")
+
+    engine = create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+    inspector = inspect(engine)
+    col_names = {col["name"] for col in inspector.get_columns("orchestrator_allocation_history")}
+
+    required = {
+        "id",
+        "trace_id",
+        "review_quarter",
+        "effective_date",
+        "total_capital",
+        "n_sleeves",
+        "ratchet_triggered",
+        "payload_json",
+        "created_at",
+    }
+    assert required.issubset(col_names), f"Missing: {required - col_names}"
+
+
+def test_orchestrator_circuit_breaker_history_columns(alembic_cfg, tmp_path):
+    """orchestrator_circuit_breaker_history has required columns."""
+    command.upgrade(alembic_cfg, "head")
+
+    engine = create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+    inspector = inspect(engine)
+    col_names = {
+        col["name"] for col in inspector.get_columns("orchestrator_circuit_breaker_history")
+    }
+
+    required = {
+        "id",
+        "trace_id",
+        "breaker_name",
+        "scope",
+        "status",
+        "action",
+        "reason",
+        "triggered_at",
+        "auto_reset_at",
+        "created_at",
+    }
+    assert required.issubset(col_names), f"Missing: {required - col_names}"
+
+
+def test_migration_0003_module_importable():
+    """Migration 0003 is importable as a Python module."""
+    import importlib.util
+    import pathlib
+
+    versions_dir = (
+        pathlib.Path(__file__).parent.parent / "src" / "optionsr_db" / "migrations" / "versions"
+    )
+    migration_file = versions_dir / "0003_orchestrator_state.py"
+    spec = importlib.util.spec_from_file_location("migration_0003", migration_file)
+    assert spec is not None
+    mod = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(mod)  # type: ignore[union-attr]
+    assert hasattr(mod, "upgrade")
+    assert hasattr(mod, "downgrade")
+    assert mod.revision == "0003"
+    assert mod.down_revision == "0002"
+
+
+# ---------------------------------------------------------------------------
+# Wave-2 / Quant-E: migration 0004_monitor_state tests
+# ---------------------------------------------------------------------------
+
+
+def test_migration_0004_upgrade_runs(alembic_cfg):
+    """upgrade() through migration 0004 completes without exception."""
+    command.upgrade(alembic_cfg, "head")
+
+
+def test_migration_0004_downgrade_runs(alembic_cfg):
+    """downgrade() from migration 0004 completes without exception."""
+    command.upgrade(alembic_cfg, "head")
+    command.downgrade(alembic_cfg, "base")
+
+
+def test_migration_0004_round_trip(alembic_cfg):
+    """upgrade → downgrade → upgrade is idempotent through 0004."""
+    command.upgrade(alembic_cfg, "head")
+    command.downgrade(alembic_cfg, "base")
+    command.upgrade(alembic_cfg, "head")
+
+
+def test_monitor_tables_exist_after_0004(alembic_cfg, tmp_path):
+    """All four Monitor Agent state tables exist after upgrade to head."""
+    command.upgrade(alembic_cfg, "head")
+
+    engine = create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+
+    expected = {
+        "monitor_agent_health",
+        "monitor_reconciliation_reports",
+        "monitor_decay_history",
+        "signal_cemetery",
+    }
+    assert expected.issubset(tables), f"Missing tables: {expected - tables}"
+
+
+def test_monitor_agent_health_columns(alembic_cfg, tmp_path):
+    """monitor_agent_health has required columns."""
+    command.upgrade(alembic_cfg, "head")
+
+    engine = create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+    inspector = inspect(engine)
+    col_names = {col["name"] for col in inspector.get_columns("monitor_agent_health")}
+
+    required = {
+        "id",
+        "report_date",
+        "report_hour_utc",
+        "observed_agent_id",
+        "overall_status",
+        "trace_id",
+        "created_at",
+    }
+    assert required.issubset(col_names), f"Missing: {required - col_names}"
+
+
+def test_monitor_reconciliation_reports_columns(alembic_cfg, tmp_path):
+    """monitor_reconciliation_reports has required columns."""
+    command.upgrade(alembic_cfg, "head")
+
+    engine = create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+    inspector = inspect(engine)
+    col_names = {col["name"] for col in inspector.get_columns("monitor_reconciliation_reports")}
+
+    required = {
+        "id",
+        "report_date",
+        "report_ts",
+        "reconciliation_status",
+        "positions_matched",
+        "positions_divergent",
+        "total_positions",
+        "total_pnl_internal",
+        "total_pnl_broker",
+        "trace_id",
+    }
+    assert required.issubset(col_names), f"Missing: {required - col_names}"
+
+
+def test_monitor_decay_history_columns(alembic_cfg, tmp_path):
+    """monitor_decay_history has required columns."""
+    command.upgrade(alembic_cfg, "head")
+
+    engine = create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+    inspector = inspect(engine)
+    col_names = {col["name"] for col in inspector.get_columns("monitor_decay_history")}
+
+    required = {
+        "id",
+        "signal_id",
+        "sleeve_id",
+        "alert_date",
+        "detector",
+        "severity",
+        "description",
+        "trace_id",
+        "created_at",
+    }
+    assert required.issubset(col_names), f"Missing: {required - col_names}"
+
+
+def test_signal_cemetery_columns(alembic_cfg, tmp_path):
+    """signal_cemetery has all required columns."""
+    command.upgrade(alembic_cfg, "head")
+
+    engine = create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+    inspector = inspect(engine)
+    col_names = {col["name"] for col in inspector.get_columns("signal_cemetery")}
+
+    required = {
+        "id",
+        "signal_id",
+        "sleeve_id",
+        "retirement_date",
+        "moratorium_until_date",
+        "retirement_reason",
+        "triggering_detector",
+        "s3_certificate_path",
+        "trace_id",
+        "created_at",
+    }
+    assert required.issubset(col_names), f"Missing: {required - col_names}"
+
+
+def test_migration_0004_module_importable():
+    """Migration 0004 is importable as a Python module."""
+    import importlib.util
+    import pathlib
+
+    versions_dir = (
+        pathlib.Path(__file__).parent.parent / "src" / "optionsr_db" / "migrations" / "versions"
+    )
+    migration_file = versions_dir / "0004_monitor_state.py"
+    spec = importlib.util.spec_from_file_location("migration_0004", migration_file)
+    assert spec is not None
+    mod = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(mod)  # type: ignore[union-attr]
+    assert hasattr(mod, "upgrade")
+    assert hasattr(mod, "downgrade")
+    assert mod.revision == "0004"
+    assert mod.down_revision == "0003"

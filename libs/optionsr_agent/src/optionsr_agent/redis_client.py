@@ -31,7 +31,7 @@ class RedisClient:
         _redis: The underlying ``redis.asyncio.Redis`` instance.
     """
 
-    def __init__(self, redis_instance: aioredis.Redis[Any]) -> None:
+    def __init__(self, redis_instance: aioredis.Redis[Any]) -> None:  # type: ignore[type-arg,unused-ignore]
         """Wrap an existing ``redis.asyncio.Redis`` instance.
 
         Prefer :meth:`from_url` for normal construction.
@@ -39,7 +39,7 @@ class RedisClient:
         Args:
             redis_instance: Pre-constructed ``redis.asyncio.Redis`` object.
         """
-        self._redis: aioredis.Redis[Any] = redis_instance
+        self._redis: aioredis.Redis[Any] = redis_instance  # type: ignore[type-arg,unused-ignore]
 
     # ------------------------------------------------------------------
     # Factory
@@ -131,6 +131,48 @@ class RedisClient:
             ``1`` if the key existed and was deleted; ``0`` otherwise.
         """
         result: int = await self._redis.delete(key)
+        return result
+
+    async def hset_with_ttl(self, key: str, field: str, value: str, ttl_s: int) -> None:
+        """Set a hash field *key*/*field* to *value* with a TTL on the key.
+
+        Uses HSET + EXPIRE in a pipeline so the TTL is refreshed on every
+        write (last-writer semantics for the key TTL).
+
+        Args:
+            key: Redis hash key name.
+            field: Hash field name (e.g. breaker name).
+            value: String value to store.
+            ttl_s: Time-to-live in seconds for the entire hash key.
+        """
+        async with self._redis.pipeline() as pipe:
+            pipe.hset(key, field, value)
+            pipe.expire(key, ttl_s)
+            await pipe.execute()
+
+    async def hget(self, key: str, field: str) -> str | None:
+        """Get the value of hash field *field* at *key*.
+
+        Args:
+            key: Redis hash key name.
+            field: Hash field name.
+
+        Returns:
+            The stored string value, or ``None`` if absent.
+        """
+        result: str | None = await self._redis.hget(key, field)  # type: ignore[misc,unused-ignore]
+        return result
+
+    async def hgetall(self, key: str) -> dict[str, str]:
+        """Return all fields and values of the hash at *key*.
+
+        Args:
+            key: Redis hash key name.
+
+        Returns:
+            Dict of field name → value.  Empty dict if key absent.
+        """
+        result: dict[str, str] = await self._redis.hgetall(key)  # type: ignore[misc,unused-ignore]
         return result
 
     # ------------------------------------------------------------------

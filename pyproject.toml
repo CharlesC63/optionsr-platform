@@ -83,8 +83,13 @@ disallow_untyped_defs = true
 exclude = ["build/", ".venv/", "tests/"]
 
 [[tool.mypy.overrides]]
-module = ["pandas.*", "numpy.*", "ib_async.*", "structlog.*", "opentelemetry.*", "pyarrow.*", "optionsr_core.*", "optionsr_backtest.*"]
+module = ["pandas.*", "numpy.*", "ib_async.*", "structlog.*", "opentelemetry.*", "pyarrow.*", "optionsr_core.*", "optionsr_backtest.*", "jsonschema.*", "scipy.*", "boto3.*", "botocore.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["optionsr_agent.*", "asyncpg.*", "uvicorn.*"]
+ignore_missing_imports = true
+follow_untyped_imports = true
 
 [tool.pytest.ini_options]
 minversion = "8.0"
