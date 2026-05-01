@@ -77,7 +77,7 @@ disallow_untyped_defs = true
 exclude = ["build/", ".venv/", "tests/"]
 
 [[tool.mypy.overrides]]
-module = ["pandas.*", "numpy.*", "ib_async.*", "structlog.*", "opentelemetry.*", "pyarrow.*", "optionsr_core.*"]
+module = ["pandas.*", "numpy.*", "ib_async.*", "structlog.*", "opentelemetry.*", "pyarrow.*", "optionsr_core.*", "optionsr_backtest.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
