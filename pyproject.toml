@@ -23,6 +23,7 @@ members = [
     "libs/optionsr_core",
     "libs/optionsr_data",
     "libs/optionsr_bt",
+    "libs/optionsr_backtest",
     "libs/optionsr_ml",
     "libs/optionsr_safety",
     "libs/optionsr_viz",
@@ -42,6 +43,7 @@ members = [
 optionsr-core = { workspace = true }
 optionsr-data = { workspace = true }
 optionsr-bt = { workspace = true }
+optionsr-backtest = { workspace = true }
 optionsr-ml = { workspace = true }
 optionsr-safety = { workspace = true }
 optionsr-viz = { workspace = true }
@@ -75,7 +77,7 @@ disallow_untyped_defs = true
 exclude = ["build/", ".venv/", "tests/"]
 
 [[tool.mypy.overrides]]
-module = ["pandas.*", "numpy.*", "ib_async.*", "structlog.*", "opentelemetry.*"]
+module = ["pandas.*", "numpy.*", "ib_async.*", "structlog.*", "opentelemetry.*", "pyarrow.*", "optionsr_core.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
