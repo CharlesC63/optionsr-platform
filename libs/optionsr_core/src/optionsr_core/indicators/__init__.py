@@ -5,6 +5,14 @@ Source-of-truth math lives in ``charles_tos_indicators_source.md``.
 """
 
 from optionsr_core.indicators._base import Indicator, IndicatorResult
+from optionsr_core.indicators.hi_lo_pro import HiLoPro
+from optionsr_core.indicators.squeeze_ultra import SqueezeUltra
 from optionsr_core.indicators.ten_x_bars import TenXBars
 
-__all__ = ["Indicator", "IndicatorResult", "TenXBars"]
+__all__ = [
+    "HiLoPro",
+    "Indicator",
+    "IndicatorResult",
+    "SqueezeUltra",
+    "TenXBars",
+]
