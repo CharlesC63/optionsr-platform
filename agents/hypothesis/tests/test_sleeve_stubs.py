@@ -43,27 +43,94 @@ CANONICAL_IDS = (
 )
 
 
-def _state(trend: str, vol: str, breadth: str = "neutral", gex: str = "neutral") -> MarketState:
+def _state(
+    trend: str,
+    vol: str,
+    breadth: str = "neutral",
+    gex: str = "neutral",
+    features: dict[str, dict[str, float | bool]] | None = None,
+) -> MarketState:
     return MarketState(
         as_of=datetime.datetime(2026, 5, 1, 14, 30, tzinfo=UTC),
         universe=("SPY",),
         regime=RegimeBands(trend=trend, vol_level=vol, breadth=breadth, gex=gex),
         aum=100_000.0,
+        features=features or {},
     )
+
+
+# Sleeve D graduated from a stub to a real feature-driven scanner per
+# sleeve plan §2.7. Supply a fully-active feature dict (chop, IV-rich,
+# contango, no binary events) so the shared coverage tests still see ≥1
+# candidate. Keep this in sync with sleeves/d.py thresholds.
+_D_ACTIVE_FEATURES: dict[str, dict[str, float | bool]] = {
+    "SPY": {
+        "adx_14": 14.0,
+        "vrp_ensemble_pctile": 65.0,
+        "ivp_ensemble": 55.0,
+        "vx1": 16.0,
+        "vx2": 17.5,
+        "rv_ensemble_20": 0.10,
+        "rv_ensemble_60": 0.14,
+        "pairwise_correlation": 0.30,
+        "skew_25d_pctile": 60.0,
+        "breadth_above_50ema_pct": 55.0,
+        "n_live_trades": 260,
+    },
+}
+
+
+# Sleeve A2 graduated from a stub to a real feature-driven scanner; supply a
+# fully-active feature dict so the shared coverage tests still see ≥1
+# candidate. Keep this in sync with sleeves/a2.py defaults.
+_A2_ACTIVE_FEATURES: dict[str, dict[str, float | bool]] = {
+    "SPY": {
+        "ema_stack_descending": True,
+        "earnings_in_window": False,
+        "weekly_stack": False,
+        "bounce_to_falling_ema": True,
+        "iv_pctile_30d": 0.55,
+        "iv_30d": 0.22,
+        "b3_bear_pctile": 0.97,
+        "tsmom_10": -1.5,
+        "tsmom_20": -1.4,
+        "tsmom_60": -1.0,
+        "tsmom_120": -0.7,
+        "tsmom_252": -0.5,
+        "p_win_base": 0.60,
+        "ev_per_dollar_raw": 0.18,
+        "kelly_fraction_raw": 0.18,
+        "underlying_delta_30d": -0.30,
+        "uw_filters_passed": True,
+        "n_live_trades": 80,
+    },
+}
 
 
 # Per-sleeve activating regimes (taken from each scanner's docstring + bands).
 # The dormant sleeves (B4, M) are excluded — they're tested separately.
 SLEEVE_ACTIVATING_REGIME = {
     "A": _state(trend="bull", vol="normal", breadth="expanding", gex="any"),
-    "A2": _state(trend="bear", vol="normal", breadth="contracting", gex="any"),
+    "A2": _state(
+        trend="bear",
+        vol="normal",
+        breadth="contracting",
+        gex="any",
+        features=_A2_ACTIVE_FEATURES,
+    ),
     "B1": _state(trend="bull", vol="normal", breadth="expanding", gex="positive"),
     "B3": _state(trend="any", vol="elevated", breadth="contracting", gex="negative"),
     "MR": _state(trend="neutral", vol="normal", breadth="neutral", gex="positive"),
     "0DTE": _state(trend="any", vol="normal", breadth="any", gex="negative"),
     "I39": _state(trend="any", vol="normal", breadth="any", gex="negative"),
     "I78": _state(trend="any", vol="normal", breadth="expanding", gex="any"),
-    "D": _state(trend="neutral", vol="normal", breadth="neutral", gex="positive"),
+    "D": _state(
+        trend="neutral",
+        vol="normal",
+        breadth="neutral",
+        gex="positive",
+        features=_D_ACTIVE_FEATURES,
+    ),
     "QB": _state(trend="bear", vol="normal", breadth="contracting", gex="any"),
 }
 
