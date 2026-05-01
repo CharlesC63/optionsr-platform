@@ -14,9 +14,8 @@ def hist = macd - sig;
 def long_dot = if emaF > emaS and hist > 0 and hist > hist[1] then 1 else 0;
 def short_dot = if emaF < emaS and hist < 0 and hist < hist[1] then 1 else 0;
 
-def yyyy = GetYear(); def mm = GetMonth(); def dd = GetDayOfMonth(GetYYYYMMDD());
-def hh = GetHour(); def mn = GetMinute();
-def ts = yyyy * 100000000 + mm * 1000000 + dd * 10000 + hh * 100 + mn;
+# Bar timestamp: epoch milliseconds (uniquely identifies each bar)
+def ts = GetTime();
 
 AddOrder(OrderType.BUY_TO_OPEN, yes, open, 1, Color.LIGHT_GREEN, Color.LIGHT_GREEN,
     name = "MC|" + ts + "|" + open + "|" + high + "|" + low + "|" + close +

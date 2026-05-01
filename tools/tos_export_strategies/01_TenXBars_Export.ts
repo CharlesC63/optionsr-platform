@@ -25,9 +25,8 @@ def isBull = adx >= adx_threshold and plusDI >= plus_di_threshold and plusDI > m
 def isBear = adx >= adx_threshold and minusDI >= minus_di_threshold and minusDI > plusDI;
 def state = if isBull then 1 else if isBear then -1 else 0;
 
-def yyyy = GetYear(); def mm = GetMonth(); def dd = GetDayOfMonth(GetYYYYMMDD());
-def hh = GetHour(); def mn = GetMinute();
-def ts = yyyy * 100000000 + mm * 1000000 + dd * 10000 + hh * 100 + mn;
+# Bar timestamp: epoch milliseconds (uniquely identifies each bar)
+def ts = GetTime();
 
 AddOrder(OrderType.BUY_TO_OPEN, yes, open, 1, Color.LIGHT_GREEN, Color.LIGHT_GREEN,
     name = "10x|" + ts + "|" + open + "|" + high + "|" + low + "|" + close + "|" + volume +

@@ -16,9 +16,8 @@ def s2 = pivot - (prevH - prevL);
 def at_r1 = if AbsValue(close - r1) / r1 < 0.0005 then 1 else 0;
 def at_s1 = if AbsValue(close - s1) / s1 < 0.0005 then 1 else 0;
 
-def yyyy = GetYear(); def mm = GetMonth(); def dd = GetDayOfMonth(GetYYYYMMDD());
-def hh = GetHour(); def mn = GetMinute();
-def ts = yyyy * 100000000 + mm * 1000000 + dd * 10000 + hh * 100 + mn;
+# Bar timestamp: epoch milliseconds (uniquely identifies each bar)
+def ts = GetTime();
 
 AddOrder(OrderType.BUY_TO_OPEN, yes, open, 1, Color.CYAN, Color.CYAN,
     name = "QP|" + ts + "|" + open + "|" + high + "|" + low + "|" + close +

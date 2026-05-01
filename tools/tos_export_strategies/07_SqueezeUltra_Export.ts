@@ -31,9 +31,8 @@ def midPoint = (Highest(high, length) + Lowest(low, length)) / 2;
 def avgClose = SimpleMovingAvg(close, length);
 def momentum = LinearRegression(close - (midPoint + avgClose) / 2, length);
 
-def yyyy = GetYear(); def mm = GetMonth(); def dd = GetDayOfMonth(GetYYYYMMDD());
-def hr = GetHour(); def mn = GetMinute();
-def ts = yyyy * 100000000 + mm * 1000000 + dd * 10000 + hr * 100 + mn;
+# Bar timestamp: epoch milliseconds (uniquely identifies each bar)
+def ts = GetTime();
 
 AddOrder(OrderType.BUY_TO_OPEN, yes, open, 1, Color.ORANGE, Color.ORANGE,
     name = "SQU|" + ts + "|" + open + "|" + high + "|" + low + "|" + close +

@@ -16,9 +16,8 @@ def fullD = SimpleMovingAvg(fullK, d_smooth);
 def long_signal = if fullK[1] <= oversold and fullK > oversold then 1 else 0;
 def short_signal = if fullK[1] >= overbought and fullK < overbought then 1 else 0;
 
-def yyyy = GetYear(); def mm = GetMonth(); def dd = GetDayOfMonth(GetYYYYMMDD());
-def hr = GetHour(); def mn = GetMinute();
-def ts = yyyy * 100000000 + mm * 1000000 + dd * 10000 + hr * 100 + mn;
+# Bar timestamp: epoch milliseconds (uniquely identifies each bar)
+def ts = GetTime();
 
 AddOrder(OrderType.BUY_TO_OPEN, yes, open, 1, Color.LIGHT_BLUE, Color.LIGHT_BLUE,
     name = "HLP|" + ts + "|" + open + "|" + high + "|" + low + "|" + close +

@@ -24,9 +24,8 @@ def bear_div = if !IsNaN(priceHigh) and !IsNaN(rsiHigh) and
 def bull_signal = if bull_div and rsi < oversold then 1 else 0;
 def bear_signal = if bear_div and rsi > overbought then 1 else 0;
 
-def yyyy = GetYear(); def mm = GetMonth(); def dd = GetDayOfMonth(GetYYYYMMDD());
-def hh = GetHour(); def mn = GetMinute();
-def ts = yyyy * 100000000 + mm * 1000000 + dd * 10000 + hh * 100 + mn;
+# Bar timestamp: epoch milliseconds (uniquely identifies each bar)
+def ts = GetTime();
 
 AddOrder(OrderType.BUY_TO_OPEN, yes, open, 1, Color.MAGENTA, Color.MAGENTA,
     name = "RS|" + ts + "|" + open + "|" + high + "|" + low + "|" + close +
