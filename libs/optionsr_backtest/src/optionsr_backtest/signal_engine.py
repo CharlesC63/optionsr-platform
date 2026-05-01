@@ -39,6 +39,8 @@ from typing import Literal, cast
 import pandas as pd
 import structlog
 from optionsr_core.indicators import (
+    B3Ensemble,
+    EmaFibStack,
     HiLoPro,
     MomentumContinuation,
     QuantPivots,
@@ -47,6 +49,8 @@ from optionsr_core.indicators import (
     SqueezeUltra,
     TenXBars,
 )
+from optionsr_core.indicators.b3_ensemble import B3Score
+from optionsr_core.indicators.ema_fib_stack import FibStack
 
 logger = structlog.get_logger(__name__)
 
@@ -121,6 +125,22 @@ class SignalState:
     ema_stack_aligned: bool
     trend_ensemble_agree_count: int
 
+    # Strict EMA Fib Stack [8,13,21,34,55,89] — Phase 1.1 entry-trigger
+    # filter for Sleeve A (Lock 1 cross-cutting follow-up #3).
+    # Direction: "bullish" | "bearish" | "neutral".
+    fib_stack_direction: str = "neutral"
+    fib_stack_aligned: bool = False
+    # Source timeframe of the stack (e.g. "1d"). Wired so multi-timeframe
+    # confirmation can be added without breaking the bar schema.
+    stack_timeframe: str = "1d"
+
+    # B3-Ensemble capitulation score (Phase 1.1). Surfaced for Sleeve B3
+    # entry decisions and cockpit visualization. -1 if not computed.
+    b3_ensemble_score: float = -1.0
+    b3_iv_rank: float = 0.5
+    b3_sector_breadth: float = 0.0
+    b3_signal_fired: bool = False
+
     # Engine-level metadata used by downstream stages (kept here so the
     # decision engine doesn't have to recompute).
     extras: dict[str, float] = field(default_factory=dict)
@@ -147,6 +167,9 @@ class SignalEngine:
     def __init__(
         self,
         weights: dict[IndicatorKey, float] | None = None,
+        *,
+        stack_timeframe: str = "1d",
+        compute_b3: bool = True,
     ) -> None:
         self._weights: dict[IndicatorKey, float] = dict(weights or INDICATOR_WEIGHTS)
         # Sanity: weights must sum to ~1.0 — confluence math assumes it.
@@ -162,6 +185,11 @@ class SignalEngine:
             "hilo_pro": HiLoPro(),
             "squeeze_ultra": SqueezeUltra(),
         }
+        # Phase 1.1 indicators (not part of the 7-indicator confluence;
+        # surfaced as side-channel state on each SignalState bar).
+        self._fib_stack = EmaFibStack()
+        self._b3 = B3Ensemble() if compute_b3 else None
+        self._stack_timeframe = stack_timeframe
 
     # -- main entry --------------------------------------------------
 
@@ -233,6 +261,20 @@ class SignalEngine:
         )
         stack_aligned = stack_ordered & (emas[20].diff() > 0)
 
+        # 4b) Phase 1.1: Strict EMA Fib Stack [8,13,21,34,55,89]. Used as a
+        # standalone confirmation gate. Fib stack direction (bullish |
+        # bearish | neutral) is set per bar.
+        fib_stack_by_ts = self._fib_stack.compute(df)  # dict[ts -> FibStack]
+
+        # 4c) Phase 1.1: B3-Ensemble capitulation score.
+        # Computed unconditionally when enabled — Sleeve B3 entry logic
+        # consumes b3_signal_fired, gated by IV rank and sector breadth.
+        b3_by_ts: dict[pd.Timestamp, B3Score] = {}
+        if self._b3 is not None:
+            b3_by_ts = self._b3.compute(df)
+
+        fib_stack_by_ts_typed: dict[pd.Timestamp, FibStack] = fib_stack_by_ts
+
         # 5) Confluence per bar.
         weights = self._weights
         confluence = pd.Series(0.0, index=df.index)
@@ -296,6 +338,39 @@ class SignalEngine:
                 "atr14": float(atr14.iloc[i]) if pd.notna(atr14.iloc[i]) else 0.0,
             }
 
+            # Phase 1.1: Fib stack state at this bar.
+            # Map FibStack.state (bull|bear|mixed|none) to cockpit-friendly
+            # direction labels (bullish|bearish|neutral). aligned == True
+            # only when the strict chain is fully ordered AND all-rising/falling.
+            fib = fib_stack_by_ts_typed.get(pd.Timestamp(ts))
+            if fib is not None:
+                if fib.state == "bull":
+                    fib_dir = "bullish"
+                    fib_aligned = bool(fib.bull_aligned and fib.all_rising)
+                elif fib.state == "bear":
+                    fib_dir = "bearish"
+                    fib_aligned = bool(fib.bear_aligned and fib.all_falling)
+                else:
+                    fib_dir = "neutral"
+                    fib_aligned = False
+            else:
+                fib_dir = "neutral"
+                fib_aligned = False
+
+            # Phase 1.1: B3-Ensemble fields. Compute fired-state via the
+            # indicator's own gate logic (Lock 7+8+10 thresholds).
+            b3: B3Score | None = b3_by_ts.get(pd.Timestamp(ts)) if b3_by_ts else None
+            if b3 is not None and self._b3 is not None:
+                b3_score = float(b3.ensemble_score)
+                b3_iv = float(b3.gate_iv_rank)
+                b3_breadth = float(b3.gate_sector_breadth)
+                b3_fired = bool(self._b3.fires(b3))
+            else:
+                b3_score = -1.0
+                b3_iv = 0.5
+                b3_breadth = 0.0
+                b3_fired = False
+
             out.append(
                 SignalState(
                     ts=pd.Timestamp(ts),
@@ -319,6 +394,13 @@ class SignalEngine:
                     ema_252=float(emas[252].iloc[i]),
                     ema_stack_aligned=bool(stack_aligned.iloc[i]),
                     trend_ensemble_agree_count=int(agree_count.iloc[i]),
+                    fib_stack_direction=fib_dir,
+                    fib_stack_aligned=fib_aligned,
+                    stack_timeframe=self._stack_timeframe,
+                    b3_ensemble_score=b3_score,
+                    b3_iv_rank=b3_iv,
+                    b3_sector_breadth=b3_breadth,
+                    b3_signal_fired=b3_fired,
                     extras=extras,
                 )
             )
