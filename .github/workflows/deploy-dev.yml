@@ -26,10 +26,35 @@ env:
   ENV: dev
 
 jobs:
+  parity-gate:
+    # Decision #11: refuse to deploy if any TOS indicator parity test is
+    # missing, skipped, failing, or stale. Backtest mode is exempt; deploys
+    # to dev/staging/prod always run in LIVE mode against this gate.
+    name: parity gate (live mode, deploy-blocking)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: "0.4.18"
+      - run: uv sync --all-extras
+      - name: Run all parity tests to regenerate status file
+        run: uv run pytest libs/optionsr_core --no-header
+      - name: Enforce parity gate in LIVE mode
+        env:
+          OPTIONSR_RUN_MODE: live
+        run: |
+          uv run python - <<'PY'
+          from optionsr_safety import enforce_parity_gate_or_die, RunMode
+          enforce_parity_gate_or_die(RunMode.LIVE)
+          print("parity gate cleared for LIVE deploy")
+          PY
+
   terraform-apply:
     name: terraform apply (dev)
     runs-on: ubuntu-latest
     environment: dev
+    needs: parity-gate
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3

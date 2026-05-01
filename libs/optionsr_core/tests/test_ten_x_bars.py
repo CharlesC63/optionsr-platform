@@ -116,18 +116,25 @@ class TestParityVsTOS:
     Locked acceptance threshold: >99% bar-by-bar match on the state column.
     """
 
+    @pytest.mark.parity(
+        indicator="ten_x_bars",
+        source="libs/optionsr_core/src/optionsr_core/indicators/ten_x_bars.py",
+        fixture="libs/optionsr_core/tests/test_fixtures/spy_daily_2years.csv",
+    )
     @pytest.mark.skipif(
         not FIXTURE.exists(),
         reason=f"TOS export fixture not present at {FIXTURE}",
     )
-    def test_ten_x_state_matches_tos_export(self) -> None:
+    def test_ten_x_state_matches_tos_export(self, request: pytest.FixtureRequest) -> None:
         df = pd.read_csv(FIXTURE, parse_dates=["date"]).set_index("date")
         result = TenXBars().compute(df)
         # Exclude the ADX warmup window.
         warmup = 30
         ours = result.values.iloc[warmup:].astype(int)
         theirs = df["ten_x_state"].iloc[warmup:].astype(int)
-        match_rate = (ours.values == theirs.values).mean()
+        match_rate = float((ours.values == theirs.values).mean())
+        # Stash the parity rate so the conftest plugin can record it.
+        request.node._parity_rate = match_rate
         assert match_rate >= 0.99, (
             f"10x Bars TOS parity below 99%: got {match_rate:.4f}. "
             f"Mismatches at indices: "

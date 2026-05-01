@@ -244,3 +244,7 @@ terraform.rc
 .optionsr_local/
 test_fixtures/*.csv
 !test_fixtures/.gitkeep
+
+# Runtime artifact written by parity tests; the gate reads it at boot.
+.parity_status.json
+

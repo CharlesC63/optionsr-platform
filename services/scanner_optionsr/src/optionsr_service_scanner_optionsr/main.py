@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
 from opentelemetry import trace
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from optionsr_safety import parity_gated_startup
 
 from optionsr_service_scanner_optionsr import __version__
 
@@ -21,10 +22,15 @@ tracer = trace.get_tracer(SERVICE_NAME)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    with tracer.start_as_current_span(f"service.{SERVICE_NAME}.startup"):
-        logger.info("service_alive", service=SERVICE_NAME, version=__version__)
-    yield
-    logger.info("service_shutdown", service=SERVICE_NAME)
+    # Decision #11: indicator parity gate. The cockpit ingests TOS-derived
+    # signals; refuse to start in live or live-shadow mode if any of the 7
+    # required indicators has a missing, skipped, failing, or stale parity
+    # test result. Backtest mode is exempt by design.
+    async with parity_gated_startup(component_name=SERVICE_NAME, component_kind="service"):
+        with tracer.start_as_current_span(f"service.{SERVICE_NAME}.startup"):
+            logger.info("service_alive", service=SERVICE_NAME, version=__version__)
+        yield
+        logger.info("service_shutdown", service=SERVICE_NAME)
 
 
 app = FastAPI(

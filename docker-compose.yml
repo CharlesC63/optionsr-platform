@@ -15,6 +15,10 @@ x-common-env: &common-env
   POSTGRES_DSN: postgresql://optionsr:optionsr@postgres:5432/optionsr
   REDIS_URL: redis://redis:6379/0
   OTEL_EXPORTER_OTLP_ENDPOINT: http://prometheus:9090
+  # Local dev runs in backtest mode so the parity gate does not block boot
+  # before TOS reference fixtures are exported. Override per-service when
+  # exercising live or live-shadow flows.
+  OPTIONSR_RUN_MODE: backtest
 
 x-agent-base: &agent-base
   restart: unless-stopped

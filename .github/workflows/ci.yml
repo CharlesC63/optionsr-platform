@@ -79,6 +79,42 @@ jobs:
         with:
           name: coverage-xml
           path: coverage.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: parity-status
+          path: .parity_status.json
+
+  parity-gate-status:
+    # Reports the live-mode parity gate decision as a non-blocking job.
+    # Failure here does NOT block PRs (CI runs in BACKTEST mode by design),
+    # but the job output records exactly which indicators are still pending
+    # so reviewers can see what is gating live readiness.
+    name: parity-gate-status
+    runs-on: ubuntu-latest
+    needs: tests
+    if: always()
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: parity-status
+          path: .
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: ${{ env.UV_VERSION }}
+      - run: uv sync --all-extras
+      - name: Evaluate parity gate (live mode, advisory)
+        continue-on-error: true
+        run: |
+          uv run python - <<'PY'
+          from optionsr_safety import RunMode, Gate, default_status_path
+          gate = Gate(status_path=default_status_path())
+          decision = gate.check(RunMode.LIVE)
+          print(f"parity gate live decision: allowed={decision.allowed}")
+          for failure in decision.failures:
+              print(f"  - {failure}")
+          PY
 
   terraform-fmt:
     name: terraform-fmt
