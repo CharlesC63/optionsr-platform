@@ -171,9 +171,9 @@ class TestSlippageSignedProperty:
             )
             sl_d = Decimal(sl)
             if fill > mid:
-                assert (
-                    sl_d > 0
-                ), f"BUY paid more ({fill} vs mid {mid}) → expected positive, got {sl_d}"
+                assert sl_d > 0, (
+                    f"BUY paid more ({fill} vs mid {mid}) → expected positive, got {sl_d}"
+                )
             elif fill < mid:
                 assert sl_d < 0
             else:
@@ -216,9 +216,9 @@ class TestSlippageSignedProperty:
             )
             # Buy + Sell should sum to 0 (within 4dp rounding noise: max 0.0001)
             total = Decimal(sl_buy) + Decimal(sl_sell)
-            assert abs(total) <= Decimal(
-                "0.0001"
-            ), f"buy + sell != 0: {sl_buy} + {sl_sell} = {total}"
+            assert abs(total) <= Decimal("0.0001"), (
+                f"buy + sell != 0: {sl_buy} + {sl_sell} = {total}"
+            )
 
     def test_pct_equals_per_combo_over_mid(self) -> None:
         rng = random.Random(1234)
@@ -235,9 +235,9 @@ class TestSlippageSignedProperty:
                 # |slippage / mid - pct| ≤ 0.0001 (rounding tolerance)
                 expected_pct = Decimal(sl) / Decimal(f"{mid:.4f}")
                 diff = abs(expected_pct - Decimal(pct))
-                assert diff <= Decimal(
-                    "0.0001"
-                ), f"side={side} mid={mid} fill={fill}: |{expected_pct}-{pct}| > 0.0001"
+                assert diff <= Decimal("0.0001"), (
+                    f"side={side} mid={mid} fill={fill}: |{expected_pct}-{pct}| > 0.0001"
+                )
 
     def test_decimal_string_format_always_4dp(self) -> None:
         import re
@@ -632,9 +632,9 @@ class TestReplayIdempotency:
             if p["message_type"] == "fill_report" and p["payload"]["trade_id"] == ta["trade_id"]
         ]
         # 3 agent_targets_for_fill * 1 fill = 3
-        assert len(fills_for_trade) == len(
-            execution_settings.agent_targets_for_fill
-        ), f"got {len(fills_for_trade)} fill_reports"
+        assert len(fills_for_trade) == len(execution_settings.agent_targets_for_fill), (
+            f"got {len(fills_for_trade)} fill_reports"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -756,9 +756,9 @@ class TestTraceIdPropagation:
         assert traces == {my_trace}, f"trace_id not propagated, got {traces}"
         # The OutboxClient.publish call also receives trace_id as UUID
         outbox_trace_strings = {p["trace_id"] for p in relevant}
-        assert outbox_trace_strings == {
-            my_trace
-        }, f"OutboxClient.publish trace_id mismatch: {outbox_trace_strings}"
+        assert outbox_trace_strings == {my_trace}, (
+            f"OutboxClient.publish trace_id mismatch: {outbox_trace_strings}"
+        )
 
     @pytest.mark.asyncio
     async def test_trace_id_threads_through_reject_pipeline(

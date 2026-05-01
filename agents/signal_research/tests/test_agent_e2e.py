@@ -256,9 +256,9 @@ async def test_trace_synth_logs_synthetic_true_on_malformed(
     warn_records = [r for r in caplog.records if r.message == "trace_id_invalid_synthesising"]
     assert warn_records, "expected at least one trace_id_invalid_synthesising WARN"
     for rec in warn_records:
-        assert (
-            getattr(rec, "synthetic", None) is True
-        ), "malformed trace WARN must carry synthetic=True"
+        assert getattr(rec, "synthetic", None) is True, (
+            "malformed trace WARN must carry synthetic=True"
+        )
 
 
 def test_trace_synth_logs_synthetic_true_on_missing(
@@ -455,9 +455,9 @@ async def test_sleeve_request_dedup_keys_collapse_replay(
     mock_outbox.publish.reset_mock()
     await signal_research_agent.process_sleeve_research_request(payload)
     second_keys = {call.kwargs["dedup_key"] for call in mock_outbox.publish.await_args_list}
-    assert (
-        second_keys == first_keys
-    ), "Replay produced different dedup keys \u2014 F-H-01 idempotency is broken"
+    assert second_keys == first_keys, (
+        "Replay produced different dedup keys \u2014 F-H-01 idempotency is broken"
+    )
 
 
 @pytest.mark.asyncio

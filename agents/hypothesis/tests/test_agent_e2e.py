@@ -79,9 +79,9 @@ def test_apply_regime_context_crisis_halts_zerodte_sleeve(hypothesis_agent):
             },
         }
     )
-    assert not hypothesis_agent.dispatcher.is_sleeve_enabled(
-        "0DTE"
-    ), "0DTE crisis halt did not reach the dispatcher \u2014 sleeve id mismatch"
+    assert not hypothesis_agent.dispatcher.is_sleeve_enabled("0DTE"), (
+        "0DTE crisis halt did not reach the dispatcher \u2014 sleeve id mismatch"
+    )
 
 
 def test_apply_signal_research_finding_records_tier(hypothesis_agent):

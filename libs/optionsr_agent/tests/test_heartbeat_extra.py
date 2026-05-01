@@ -132,9 +132,9 @@ async def test_heartbeat_redis_failure_is_logged_not_raised(
 
     # Warning should have been emitted for the first failure
     warning_records = [r for r in caplog.records if "heartbeat_write_failed" in r.getMessage()]
-    assert (
-        len(warning_records) >= 1
-    ), f"Expected at least 1 heartbeat_write_failed warning, got: {caplog.records}"
+    assert len(warning_records) >= 1, (
+        f"Expected at least 1 heartbeat_write_failed warning, got: {caplog.records}"
+    )
 
     # The loop should have continued and written successfully on second attempt
     assert call_count >= 2, f"Expected >= 2 write attempts, got {call_count}"
@@ -165,7 +165,7 @@ async def test_heartbeat_redis_persistent_failure_does_not_crash_agent(
         await agent.stop_heartbeat()
 
     warning_msgs = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
-    assert any(
-        "heartbeat_write_failed" in m for m in warning_msgs
-    ), "Expected heartbeat_write_failed warning on persistent Redis failure"
+    assert any("heartbeat_write_failed" in m for m in warning_msgs), (
+        "Expected heartbeat_write_failed warning on persistent Redis failure"
+    )
     assert agent._heartbeat_task is None

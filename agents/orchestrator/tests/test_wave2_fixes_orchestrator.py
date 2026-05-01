@@ -178,9 +178,9 @@ class TestAllocationFanOut:
         alloc_calls = [
             c for c in mock_outbox.publish.call_args_list if "allocation_update" in str(c)
         ]
-        assert (
-            len(alloc_calls) == 2
-        ), f"Expected 2 allocation_update publishes (risk+monitor), got {len(alloc_calls)}"
+        assert len(alloc_calls) == 2, (
+            f"Expected 2 allocation_update publishes (risk+monitor), got {len(alloc_calls)}"
+        )
 
     async def test_emit_allocation_risk_and_monitor_get_same_payload(
         self,
@@ -404,9 +404,9 @@ class TestConcurrentBreakersHSET:
         hset_calls = mock_redis_client.hset_with_ttl.call_args_list
         field_names = [c[0][1] for c in hset_calls if c[0][0] == "circuit:status"]
         assert "daily_loss" in field_names, f"daily_loss not in HSET fields: {field_names}"
-        assert (
-            "consecutive_rejects" in field_names
-        ), f"consecutive_rejects not in HSET fields: {field_names}"
+        assert "consecutive_rejects" in field_names, (
+            f"consecutive_rejects not in HSET fields: {field_names}"
+        )
 
     async def test_each_hset_field_carries_breaker_name(
         self,
@@ -748,9 +748,9 @@ class TestMigration0003UniqueConstraint:
         assert migration_file.exists(), f"Migration file not found: {migration_file}"
 
         content = migration_file.read_text()
-        assert (
-            "uq_orch_cb_trace_breaker" in content
-        ), "UniqueConstraint name 'uq_orch_cb_trace_breaker' not found in 0003 migration"
+        assert "uq_orch_cb_trace_breaker" in content, (
+            "UniqueConstraint name 'uq_orch_cb_trace_breaker' not found in 0003 migration"
+        )
         assert "trace_id" in content
         assert "breaker_name" in content
 
@@ -792,9 +792,9 @@ class TestMigration0003UniqueConstraint:
         with engine.connect():
             inspector = sa_inspect(engine)
             tables = inspector.get_table_names()
-            assert (
-                "orchestrator_circuit_breaker_history" in tables
-            ), "orchestrator_circuit_breaker_history table not found after 0003 upgrade"
+            assert "orchestrator_circuit_breaker_history" in tables, (
+                "orchestrator_circuit_breaker_history table not found after 0003 upgrade"
+            )
             # SQLAlchemy exposes UniqueConstraints via get_unique_constraints()
             unique_constraints = inspector.get_unique_constraints(
                 "orchestrator_circuit_breaker_history"
@@ -835,9 +835,9 @@ class TestRatchetFloatPrecisionProperty:
         # 0.30 - 0.20 in IEEE 754 is 0.09999999999999998, which is < 0.10
         s.ev_per_dollar = 0.30
         result = engine.evaluate_ratchet([s])
-        assert (
-            result is True
-        ), "FIND-1 regression: 0.30 - 0.20 must trigger ratchet with math.isclose fix"
+        assert result is True, (
+            "FIND-1 regression: 0.30 - 0.20 must trigger ratchet with math.isclose fix"
+        )
 
     def test_half_threshold_never_triggers(self) -> None:
         """Delta of exactly threshold/2 must never trigger."""

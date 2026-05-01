@@ -151,9 +151,9 @@ class TestHeartbeatStalenessPropertyBased:
         payload = make_heartbeat_payload("orchestrator", emitted_at=ts)
         await redis_client.set_with_ttl("heartbeat:orchestrator", json.dumps(payload), ttl_s=30)
         states = await watcher.check_all()
-        assert (
-            states["orchestrator"].status == "ok"
-        ), f"Expected 'ok' at 19s < 20s threshold, got {states['orchestrator'].status!r}"
+        assert states["orchestrator"].status == "ok", (
+            f"Expected 'ok' at 19s < 20s threshold, got {states['orchestrator'].status!r}"
+        )
 
     @pytest.mark.asyncio
     async def test_just_over_threshold_is_stale(self, redis_client: RedisClient) -> None:
@@ -163,9 +163,9 @@ class TestHeartbeatStalenessPropertyBased:
         payload = make_heartbeat_payload("orchestrator", emitted_at=ts)
         await redis_client.set_with_ttl("heartbeat:orchestrator", json.dumps(payload), ttl_s=30)
         states = await watcher.check_all()
-        assert (
-            states["orchestrator"].status == "stale"
-        ), f"Expected 'stale' at 21s > 20s threshold, got {states['orchestrator'].status!r}"
+        assert states["orchestrator"].status == "stale", (
+            f"Expected 'stale' at 21s > 20s threshold, got {states['orchestrator'].status!r}"
+        )
 
     @pytest.mark.asyncio
     async def test_exactly_at_threshold_is_stale(self, redis_client: RedisClient) -> None:
@@ -446,9 +446,9 @@ class TestKillCriteriaBoundaryConditions:
         # sleeve-A = 60%, sleeve-B = 40%  → share is exactly 60.0 not > 60.0
         for month in ["2026-01", "2026-02"]:
             events = checker.update_month({"sleeve-A": 60.0, "sleeve-B": 40.0}, month)
-        assert not any(
-            e.sleeve_id == "sleeve-A" for e in events
-        ), "Exactly-at-threshold (60.0%) should not trigger concentration kill"
+        assert not any(e.sleeve_id == "sleeve-A" for e in events), (
+            "Exactly-at-threshold (60.0%) should not trigger concentration kill"
+        )
 
     def test_concentration_one_tick_above_threshold_fires(self) -> None:
         """Share 60.1% for required_months fires concentration kill."""
@@ -983,9 +983,9 @@ class TestMigration0004Reversibility:
             "monitor_decay_history",
             "signal_cemetery",
         }
-        assert not monitor_tables.intersection(
-            tables
-        ), f"Tables still present after downgrade: {monitor_tables & tables}"
+        assert not monitor_tables.intersection(tables), (
+            f"Tables still present after downgrade: {monitor_tables & tables}"
+        )
 
     def test_upgrade_downgrade_upgrade_idempotent(self, migration_db: Any) -> None:
         """Round-trip twice must leave the schema in a clean final state."""
@@ -1082,9 +1082,9 @@ class TestAsyncLifecycle:
         with contextlib.suppress(asyncio.CancelledError, Exception):
             await run_task
 
-        assert (
-            monitor_agent._cemetery is not None
-        ), "_cemetery was never initialised by run_forever()"
+        assert monitor_agent._cemetery is not None, (
+            "_cemetery was never initialised by run_forever()"
+        )
 
     @pytest.mark.asyncio
     async def test_run_forever_sub_stop_event_set_on_cancel(
@@ -1099,9 +1099,9 @@ class TestAsyncLifecycle:
         with contextlib.suppress(asyncio.CancelledError, Exception):
             await run_task
 
-        assert (
-            monitor_agent._sub_stop.is_set()
-        ), "_sub_stop event was not set after run_forever() cancellation"
+        assert monitor_agent._sub_stop.is_set(), (
+            "_sub_stop event was not set after run_forever() cancellation"
+        )
 
 
 # ===========================================================================

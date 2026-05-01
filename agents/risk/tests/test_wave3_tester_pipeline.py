@@ -82,9 +82,9 @@ async def test_operational_gate_wins_over_ev_failure(
     assert len(rejections) == 1
     payload = rejections[0]["payload"]
     # Schema enum bucket for circuit breaker
-    assert (
-        payload["gate_failed"] == "circuit_breaker"
-    ), f"operational gate (circuit_breaker) must beat EV gate, got {payload['gate_failed']}"
+    assert payload["gate_failed"] == "circuit_breaker", (
+        f"operational gate (circuit_breaker) must beat EV gate, got {payload['gate_failed']}"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -149,9 +149,9 @@ async def test_rapid_fire_batch_unique_ids_and_all_persisted(
     ]
     trace_id = str(uuid.uuid4())
     stats = await risk_agent.process_candidate_batch({"trace_id": trace_id, "candidates": cands})
-    assert (
-        stats["approved"] + stats["rejected"] == 100
-    ), f"every candidate must be processed: got {stats}"
+    assert stats["approved"] + stats["rejected"] == 100, (
+        f"every candidate must be processed: got {stats}"
+    )
 
     approvals = [
         c
@@ -174,9 +174,9 @@ async def test_rapid_fire_batch_unique_ids_and_all_persisted(
         for call in conn.execute.await_args_list
         if call.args and "INSERT INTO risk_decisions" in str(call.args[0])
     ]
-    assert (
-        len(decision_inserts) == 100
-    ), f"expected 100 decision INSERTs, got {len(decision_inserts)}"
+    assert len(decision_inserts) == 100, (
+        f"expected 100 decision INSERTs, got {len(decision_inserts)}"
+    )
 
 
 # ---------------------------------------------------------------------------

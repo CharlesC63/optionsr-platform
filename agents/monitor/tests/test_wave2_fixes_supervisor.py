@@ -528,9 +528,9 @@ class TestHeartbeatClockSkewClamp:
         await redis_client.set_with_ttl("heartbeat:regime", json.dumps(payload), ttl_s=120)
         states = await watcher.check_all()
         # After clamping to now → age ≈ 0 → not stale
-        assert (
-            states["regime"].status == "ok"
-        ), f"Far-future timestamp should be clamped to now, got status {states['regime'].status!r}"
+        assert states["regime"].status == "ok", (
+            f"Far-future timestamp should be clamped to now, got status {states['regime'].status!r}"
+        )
 
     async def test_exact_boundary_max_clamp_is_ok(self, redis_client: RedisClient) -> None:
         """A heartbeat exactly MAX_CLOCK_SKEW_S ahead must still be ok (boundary)."""
@@ -570,9 +570,9 @@ class TestHeartbeatClockSkewClamp:
         await redis_client.set_with_ttl("heartbeat:hypothesis", json.dumps(payload), ttl_s=120)
         states = await watcher.check_all()
         # After negative clamp: emitted_at = now - 60 s; age = 60 s > threshold 30 s → stale
-        assert (
-            states["hypothesis"].status == "stale"
-        ), f"61s-old heartbeat with 30s threshold should be stale, got {states['hypothesis'].status!r}"
+        assert states["hypothesis"].status == "stale", (
+            f"61s-old heartbeat with 30s threshold should be stale, got {states['hypothesis'].status!r}"
+        )
 
     async def test_max_clock_skew_constant_is_sixty(self) -> None:
         """MAX_CLOCK_SKEW_S must be exactly 60.0 per spec."""

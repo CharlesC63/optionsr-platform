@@ -271,9 +271,9 @@ async def test_heartbeat_expiry_detected(clean_redis):
     # After TTL, key is gone — Orchestrator should trigger alert
     await asyncio.sleep(1.1)
     missing = await client.get("heartbeat:regime")
-    assert (
-        missing is None
-    ), "Expired heartbeat key should return None — Orchestrator must detect absence"
+    assert missing is None, (
+        "Expired heartbeat key should return None — Orchestrator must detect absence"
+    )
 
 
 @pytest.mark.asyncio

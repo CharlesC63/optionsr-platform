@@ -198,9 +198,9 @@ def test_post_override_kelly_never_exceeded_property(s: RegimeSettings) -> None:
     for label in RegimeLabel:
         for mult in compute_allocation_overrides(label, s).values():
             post = baseline * mult
-            assert (
-                post <= cap + 1e-12
-            ), f"label={label.value} produced post-override {post:.4f} > cap"
+            assert post <= cap + 1e-12, (
+                f"label={label.value} produced post-override {post:.4f} > cap"
+            )
 
 
 # ---------------------------------------------------------------------------

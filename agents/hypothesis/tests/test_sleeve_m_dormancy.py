@@ -343,9 +343,9 @@ def test_dispatcher_never_emits_m_research_requests_while_dormant():
         state = _state(trend=trend, vol=vol, breadth=breadth, gex=gex)
         _, requests = disp.dispatch(state)
         m_requests = [r for r in requests if r.sleeve_id == "M"]
-        assert (
-            m_requests == []
-        ), f"M leaked research request in regime {(trend, vol, breadth, gex)}: {m_requests}"
+        assert m_requests == [], (
+            f"M leaked research request in regime {(trend, vol, breadth, gex)}: {m_requests}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -410,6 +410,6 @@ def test_m_pre_staged_regimes_do_not_collide_with_zerodte_or_b3():
     m_bands = set(SCANNER.applicable_regimes)
     b3_bands = set(scanners["B3"].applicable_regimes)
     # B3 must not share any band with M (different exposure profile).
-    assert m_bands.isdisjoint(
-        b3_bands
-    ), f"M and B3 must not share regime bands; overlap={m_bands & b3_bands}"
+    assert m_bands.isdisjoint(b3_bands), (
+        f"M and B3 must not share regime bands; overlap={m_bands & b3_bands}"
+    )

@@ -143,9 +143,9 @@ async def test_writer_uses_dedicated_regime_key_no_orchestrator_collision(
 
     written_key = redis.set_with_ttl.call_args.args[0]
     assert written_key == "regime:context:current"
-    assert (
-        written_key != "context:current"
-    ), "Regime writer must not collide with Orchestrator's context:current"
+    assert written_key != "context:current", (
+        "Regime writer must not collide with Orchestrator's context:current"
+    )
 
 
 @pytest.mark.asyncio
@@ -162,9 +162,9 @@ async def test_publish_uses_dedicated_regime_channel_no_orchestrator_collision(
 
     channel = redis.publish.call_args.args[0]
     assert channel == "events.regime_context"
-    assert (
-        channel != "events.context"
-    ), "Regime publish channel must not collide with Orchestrator's events.context"
+    assert channel != "events.context", (
+        "Regime publish channel must not collide with Orchestrator's events.context"
+    )
 
 
 @pytest.mark.asyncio

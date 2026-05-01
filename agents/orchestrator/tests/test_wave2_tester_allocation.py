@@ -99,9 +99,9 @@ class TestAllocationInvariants:
         engine = AllocationEngine(OrchestratorSettings(ratchet_ev_threshold=0.10))
         result = engine.compute_allocation(sleeves, capital, TODAY)
         for line in result.lines:
-            assert (
-                line.kelly_fraction <= 0.75
-            ), f"Sleeve {line.sleeve_id} kelly_fraction={line.kelly_fraction} > 0.75"
+            assert line.kelly_fraction <= 0.75, (
+                f"Sleeve {line.sleeve_id} kelly_fraction={line.kelly_fraction} > 0.75"
+            )
 
     @given(
         sleeves=st.lists(sleeve_stats_strategy(), min_size=1, max_size=20),
@@ -117,9 +117,9 @@ class TestAllocationInvariants:
         engine = AllocationEngine(OrchestratorSettings(ratchet_ev_threshold=0.10))
         result = engine.compute_allocation(sleeves, capital, TODAY)
         for line in result.lines:
-            assert (
-                line.kelly_fraction >= 0.0
-            ), f"Sleeve {line.sleeve_id} kelly_fraction={line.kelly_fraction} < 0"
+            assert line.kelly_fraction >= 0.0, (
+                f"Sleeve {line.sleeve_id} kelly_fraction={line.kelly_fraction} < 0"
+            )
 
     @given(
         sleeves=st.lists(sleeve_stats_strategy(), min_size=1, max_size=20),
@@ -135,9 +135,9 @@ class TestAllocationInvariants:
         engine = AllocationEngine(OrchestratorSettings())
         result = engine.compute_allocation(sleeves, capital, TODAY)
         for line in result.lines:
-            assert (
-                0.0 <= line.max_capital_pct <= 1.0
-            ), f"max_capital_pct={line.max_capital_pct} out of [0, 1]"
+            assert 0.0 <= line.max_capital_pct <= 1.0, (
+                f"max_capital_pct={line.max_capital_pct} out of [0, 1]"
+            )
 
     @given(
         sleeves=st.lists(sleeve_stats_strategy(), min_size=1, max_size=20),
@@ -169,9 +169,9 @@ class TestAllocationInvariants:
         engine = AllocationEngine(OrchestratorSettings())
         result = engine.compute_allocation(sleeves, capital, TODAY)
         for line in result.lines:
-            assert (
-                line.kelly_fraction in valid_fractions
-            ), f"kelly_fraction={line.kelly_fraction} not in {valid_fractions}"
+            assert line.kelly_fraction in valid_fractions, (
+                f"kelly_fraction={line.kelly_fraction} not in {valid_fractions}"
+            )
 
     @given(
         sleeves=st.lists(sleeve_stats_strategy(), min_size=1, max_size=20),
@@ -188,9 +188,9 @@ class TestAllocationInvariants:
         result = engine.compute_allocation(sleeves, capital, TODAY)
         for inp, out in zip(sleeves, result.lines, strict=True):
             if inp.status in ("paused", "suspended"):
-                assert (
-                    out.kelly_tier == "research"
-                ), f"Sleeve {inp.sleeve_id} status={inp.status} but tier={out.kelly_tier}"
+                assert out.kelly_tier == "research", (
+                    f"Sleeve {inp.sleeve_id} status={inp.status} but tier={out.kelly_tier}"
+                )
 
 
 # ---------------------------------------------------------------------------

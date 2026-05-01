@@ -107,12 +107,12 @@ def test_every_emitted_candidate_carries_numeric_delta_vega_spread(idx, state):
     candidates, _ = disp.dispatch(state)
     assert candidates, f"regime #{idx} produced no candidates — would mask the test"
     for cand in candidates:
-        assert (
-            cand.delta_per_contract is not None
-        ), f"{cand.sleeve_id} candidate missing delta_per_contract"
-        assert _DECIMAL_RE.match(
-            cand.delta_per_contract
-        ), f"{cand.sleeve_id} delta {cand.delta_per_contract!r} doesn't match decimal pattern"
+        assert cand.delta_per_contract is not None, (
+            f"{cand.sleeve_id} candidate missing delta_per_contract"
+        )
+        assert _DECIMAL_RE.match(cand.delta_per_contract), (
+            f"{cand.sleeve_id} delta {cand.delta_per_contract!r} doesn't match decimal pattern"
+        )
         # Numeric round-trip via Decimal — guards against NaN / Inf strings.
         Decimal(cand.delta_per_contract)
         assert cand.vega_per_contract is not None
@@ -192,12 +192,12 @@ def test_per_leg_fields_serialize_as_strings_on_wire(schema_loader):
         # delta/vega/spread are optional, but when present they must be strings.
         for field in ("delta_per_contract", "vega_per_contract", "bid_ask_spread_pct"):
             if field in cand:
-                assert isinstance(
-                    cand[field], str
-                ), f"{field} should be string on wire, got {type(cand[field]).__name__}"
-                assert _DECIMAL_RE.match(
-                    cand[field]
-                ), f"{field}={cand[field]!r} fails decimal regex"
+                assert isinstance(cand[field], str), (
+                    f"{field} should be string on wire, got {type(cand[field]).__name__}"
+                )
+                assert _DECIMAL_RE.match(cand[field]), (
+                    f"{field}={cand[field]!r} fails decimal regex"
+                )
 
 
 # ---------------------------------------------------------------------------
@@ -357,13 +357,13 @@ async def test_trace_id_propagates_from_run_scan_to_publish(
 
     mock_outbox.publish.assert_awaited_once()
     call = mock_outbox.publish.call_args
-    assert (
-        call.kwargs["trace_id"] == inbound_trace
-    ), f"outbox trace_id drift: kwargs={call.kwargs['trace_id']} vs inbound={inbound_trace}"
+    assert call.kwargs["trace_id"] == inbound_trace, (
+        f"outbox trace_id drift: kwargs={call.kwargs['trace_id']} vs inbound={inbound_trace}"
+    )
     payload = call.kwargs["payload"]
-    assert payload["trace_id"] == str(
-        inbound_trace
-    ), f"payload trace_id drift: {payload['trace_id']!r} vs {inbound_trace}"
+    assert payload["trace_id"] == str(inbound_trace), (
+        f"payload trace_id drift: {payload['trace_id']!r} vs {inbound_trace}"
+    )
 
 
 @pytest.mark.asyncio
@@ -675,9 +675,9 @@ async def test_persist_happens_before_outbox_publish(
 
     # Persist must happen first; publish strictly after.
     assert order, "neither persist nor publish ran"
-    assert (
-        order[0] == "persist"
-    ), f"first event was {order[0]}, expected 'persist' — Lock 16 violated"
+    assert order[0] == "persist", (
+        f"first event was {order[0]}, expected 'persist' — Lock 16 violated"
+    )
     assert "publish" in order, "outbox publish never happened"
     assert order.index("persist") < order.index("publish")
 

@@ -145,13 +145,13 @@ async def test_run_forever_spawns_expected_supervised_tasks(
     try:
         spawned = await _wait_for_tasks(lambda t: (t.get_name() or "").startswith("hypothesis:"))
         names = {t.get_name() for t in spawned}
-        assert _EXPECTED_TASK_NAMES.issubset(
-            names
-        ), f"missing supervised tasks: {_EXPECTED_TASK_NAMES - names}; saw: {names}"
+        assert _EXPECTED_TASK_NAMES.issubset(names), (
+            f"missing supervised tasks: {_EXPECTED_TASK_NAMES - names}; saw: {names}"
+        )
         # Exactly six supervised tasks should be spawned by run_forever.
-        assert (
-            len(_EXPECTED_TASK_NAMES & names) == 6
-        ), f"expected 6 supervised tasks, got {_EXPECTED_TASK_NAMES & names}"
+        assert len(_EXPECTED_TASK_NAMES & names) == 6, (
+            f"expected 6 supervised tasks, got {_EXPECTED_TASK_NAMES & names}"
+        )
     finally:
         runner.cancel()
         await _await_quiet(runner)
@@ -188,9 +188,9 @@ async def test_run_forever_cancel_completes_within_5s(
 
     assert elapsed < 5.0, f"shutdown took {elapsed:.2f}s, expected <5s"
     # _shutdown must be awaited exactly once during the finally clause.
-    assert (
-        shutdown_mock.await_count == 1
-    ), f"_shutdown awaited {shutdown_mock.await_count} times, expected 1"
+    assert shutdown_mock.await_count == 1, (
+        f"_shutdown awaited {shutdown_mock.await_count} times, expected 1"
+    )
     # _sub_stop must be set after cancellation.
     assert hypothesis_agent._sub_stop.is_set(), "_sub_stop not set after cancel"
 
@@ -265,9 +265,9 @@ async def test_scheduler_survives_run_scan_once_exception(
     try:
         await asyncio.sleep(interval * 10)
         # First tick raised; subsequent ticks must have continued.
-        assert (
-            counter["calls"] >= 2
-        ), f"scheduler did not recover from exception; calls={counter['calls']}"
+        assert counter["calls"] >= 2, (
+            f"scheduler did not recover from exception; calls={counter['calls']}"
+        )
         # Runner should still be running (not crashed).
         assert not runner.done(), "run_forever exited after a single scan exception"
     finally:

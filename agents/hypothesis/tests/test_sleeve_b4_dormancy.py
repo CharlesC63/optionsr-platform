@@ -220,9 +220,9 @@ def test_dispatcher_never_emits_b4_research_requests():
         state = _state(trend=trend, vol=vol, breadth=breadth, gex=gex)
         _, requests = disp.dispatch(state)
         b4_requests = [r for r in requests if r.sleeve_id == "B4"]
-        assert (
-            b4_requests == []
-        ), f"B4 leaked research request in regime {(trend, vol, breadth, gex)}: {b4_requests}"
+        assert b4_requests == [], (
+            f"B4 leaked research request in regime {(trend, vol, breadth, gex)}: {b4_requests}"
+        )
 
 
 # ---------------------------------------------------------------------------

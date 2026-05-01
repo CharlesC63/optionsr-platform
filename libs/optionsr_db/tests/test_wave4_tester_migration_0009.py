@@ -100,24 +100,24 @@ def test_three_explicit_0009_to_0008_cycles_are_clean(alembic_cfg: Config, db_ur
     engine = create_engine(db_url, echo=False)
     baseline_at_0008 = set(inspect(engine).get_table_names())
     # Sanity: hypothesis tables must NOT yet exist at 0008.
-    assert HYPO_TABLES.isdisjoint(
-        baseline_at_0008
-    ), f"hypothesis tables present at 0008 baseline: {HYPO_TABLES & baseline_at_0008}"
+    assert HYPO_TABLES.isdisjoint(baseline_at_0008), (
+        f"hypothesis tables present at 0008 baseline: {HYPO_TABLES & baseline_at_0008}"
+    )
 
     for cycle in range(3):
         command.upgrade(alembic_cfg, "0009")
         engine = create_engine(db_url, echo=False)
         at_0009 = set(inspect(engine).get_table_names())
-        assert HYPO_TABLES.issubset(
-            at_0009
-        ), f"cycle {cycle}: missing tables after upgrade to 0009: {HYPO_TABLES - at_0009}"
+        assert HYPO_TABLES.issubset(at_0009), (
+            f"cycle {cycle}: missing tables after upgrade to 0009: {HYPO_TABLES - at_0009}"
+        )
 
         command.downgrade(alembic_cfg, "0008")
         engine = create_engine(db_url, echo=False)
         at_0008 = set(inspect(engine).get_table_names())
-        assert HYPO_TABLES.isdisjoint(
-            at_0008
-        ), f"cycle {cycle}: hypothesis tables survived downgrade to 0008: {HYPO_TABLES & at_0008}"
+        assert HYPO_TABLES.isdisjoint(at_0008), (
+            f"cycle {cycle}: hypothesis tables survived downgrade to 0008: {HYPO_TABLES & at_0008}"
+        )
         # Earlier-migration tables must not have been collateral damage.
         missing = baseline_at_0008 - at_0008
         assert not missing, f"cycle {cycle}: earlier-migration tables disappeared: {missing}"
@@ -139,9 +139,9 @@ def test_three_explicit_cycles_leave_alembic_version_at_0008(
     try:
         rows = conn.execute("SELECT version_num FROM alembic_version").fetchall()
         assert len(rows) == 1, f"alembic_version has {len(rows)} rows; expected 1"
-        assert (
-            rows[0][0] == "0008"
-        ), f"alembic_version = {rows[0][0]!r} after 3x cycles, expected '0008'"
+        assert rows[0][0] == "0008", (
+            f"alembic_version = {rows[0][0]!r} after 3x cycles, expected '0008'"
+        )
     finally:
         conn.close()
 
@@ -159,9 +159,9 @@ def test_candidate_signals_indexes_present(alembic_cfg: Config, db_url: str) -> 
     idx_names = {ix["name"] for ix in inspector.get_indexes("candidate_signals")}
     # ``unique=True`` UNIQUE constraints often appear in get_indexes() too;
     # we only care that the explicitly-named indexes are present.
-    assert CANDIDATE_INDEXES.issubset(
-        idx_names
-    ), f"missing indexes on candidate_signals: {CANDIDATE_INDEXES - idx_names}"
+    assert CANDIDATE_INDEXES.issubset(idx_names), (
+        f"missing indexes on candidate_signals: {CANDIDATE_INDEXES - idx_names}"
+    )
 
 
 def test_sleeve_research_requests_indexes_present(alembic_cfg: Config, db_url: str) -> None:
@@ -170,9 +170,9 @@ def test_sleeve_research_requests_indexes_present(alembic_cfg: Config, db_url: s
     engine = create_engine(db_url, echo=False)
     inspector = inspect(engine)
     idx_names = {ix["name"] for ix in inspector.get_indexes("sleeve_research_requests")}
-    assert RESEARCH_INDEXES.issubset(
-        idx_names
-    ), f"missing indexes on sleeve_research_requests: {RESEARCH_INDEXES - idx_names}"
+    assert RESEARCH_INDEXES.issubset(idx_names), (
+        f"missing indexes on sleeve_research_requests: {RESEARCH_INDEXES - idx_names}"
+    )
 
 
 def test_indexes_dropped_on_downgrade(alembic_cfg: Config, db_url: str) -> None:
@@ -345,9 +345,9 @@ def test_sqlite_create_does_not_contain_jsonb_keyword(
         for name, ddl in rows:
             assert ddl is not None, f"table {name} has no DDL stored"
             # JSONB is a Postgres-only type. Ensure it didn't leak.
-            assert "JSONB" not in ddl.upper().replace(
-                "JSON_BUILD_OBJECT", ""
-            ), f"table {name} DDL contains JSONB keyword (guard bypassed): {ddl!r}"
+            assert "JSONB" not in ddl.upper().replace("JSON_BUILD_OBJECT", ""), (
+                f"table {name} DDL contains JSONB keyword (guard bypassed): {ddl!r}"
+            )
             # On SQLite the JSON columns must end up as TEXT.
             assert "TEXT" in ddl.upper(), f"table {name} DDL has no TEXT columns: {ddl!r}"
     finally:
@@ -541,15 +541,15 @@ def test_unique_constraint_names_present_after_upgrade(alembic_cfg: Config, db_u
 
     cand_uniques = inspector.get_unique_constraints("candidate_signals")
     cand_names = {u["name"] for u in cand_uniques}
-    assert (
-        "uq_candidate_signals_trade_id" in cand_names
-    ), f"named UNIQUE missing on candidate_signals; saw {cand_names}"
+    assert "uq_candidate_signals_trade_id" in cand_names, (
+        f"named UNIQUE missing on candidate_signals; saw {cand_names}"
+    )
 
     req_uniques = inspector.get_unique_constraints("sleeve_research_requests")
     req_names = {u["name"] for u in req_uniques}
-    assert (
-        "uq_sleeve_research_requests_request_id" in req_names
-    ), f"named UNIQUE missing on sleeve_research_requests; saw {req_names}"
+    assert "uq_sleeve_research_requests_request_id" in req_names, (
+        f"named UNIQUE missing on sleeve_research_requests; saw {req_names}"
+    )
 
 
 # ---------------------------------------------------------------------------

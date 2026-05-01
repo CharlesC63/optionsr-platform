@@ -428,9 +428,9 @@ def test_schema_loader_knows_all_21(schema_loader):
     known = schema_loader.known_schemas()
     known_types = {msg_type for msg_type, _ in known}
     for schema_name in ALL_SCHEMAS:
-        assert (
-            schema_name in known_types
-        ), f"Schema '{schema_name}' not found in SchemaLoader. Known: {sorted(known_types)}"
+        assert schema_name in known_types, (
+            f"Schema '{schema_name}' not found in SchemaLoader. Known: {sorted(known_types)}"
+        )
     assert len(known) == 21, f"Expected 21 schemas in loader, got {len(known)}: {known}"
 
 
@@ -495,9 +495,9 @@ async def test_outbox_roundtrip(asyncpg_pool, schema_loader, message_type):
         schema_version=1,
         dedup_key=dedup,
     )
-    assert (
-        msg_id is not None
-    ), f"publish() returned None for {message_type} — dedup conflict unexpected"
+    assert msg_id is not None, (
+        f"publish() returned None for {message_type} — dedup conflict unexpected"
+    )
     assert isinstance(msg_id, int) and msg_id > 0
 
     # Read back from DB and verify
@@ -519,9 +519,9 @@ async def test_outbox_roundtrip(asyncpg_pool, schema_loader, message_type):
     stored_payload = (
         json.loads(row["payload"]) if isinstance(row["payload"], str) else row["payload"]
     )
-    assert (
-        stored_payload == payload
-    ), f"Payload mismatch for {message_type}: stored={stored_payload!r}"
+    assert stored_payload == payload, (
+        f"Payload mismatch for {message_type}: stored={stored_payload!r}"
+    )
 
     # trace_id round-trip (Postgres UUID → uuid.UUID)
     stored_trace = row["trace_id"]
@@ -605,9 +605,9 @@ async def test_backpressure_count_query(clean_asyncpg_pool):
             agent_to,
         )
 
-    assert (
-        count >= rows_to_insert
-    ), f"Expected >= {rows_to_insert} pending rows for '{agent_to}', got {count}"
+    assert count >= rows_to_insert, (
+        f"Expected >= {rows_to_insert} pending rows for '{agent_to}', got {count}"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -635,22 +635,22 @@ def test_partial_indexes_exist_on_postgres(pg_url_sync):
         rows = {row[0]: row[1] for row in result}
 
     assert "idx_agent_outbox_dedup" in rows, "idx_agent_outbox_dedup not found in pg_indexes"
-    assert (
-        "WHERE" in rows["idx_agent_outbox_dedup"]
-    ), "idx_agent_outbox_dedup is not a partial index (missing WHERE clause)"
+    assert "WHERE" in rows["idx_agent_outbox_dedup"], (
+        "idx_agent_outbox_dedup is not a partial index (missing WHERE clause)"
+    )
     assert "dedup_key IS NOT NULL" in rows["idx_agent_outbox_dedup"]
 
-    assert (
-        "idx_agent_outbox_to_pending" in rows
-    ), "idx_agent_outbox_to_pending not found in pg_indexes"
-    assert (
-        "WHERE" in rows["idx_agent_outbox_to_pending"]
-    ), "idx_agent_outbox_to_pending is not a partial index (missing WHERE clause)"
+    assert "idx_agent_outbox_to_pending" in rows, (
+        "idx_agent_outbox_to_pending not found in pg_indexes"
+    )
+    assert "WHERE" in rows["idx_agent_outbox_to_pending"], (
+        "idx_agent_outbox_to_pending is not a partial index (missing WHERE clause)"
+    )
     assert "processed_at IS NULL" in rows["idx_agent_outbox_to_pending"]
 
-    assert (
-        "idx_agent_outbox_from_pending" in rows
-    ), "idx_agent_outbox_from_pending not found in pg_indexes"
+    assert "idx_agent_outbox_from_pending" in rows, (
+        "idx_agent_outbox_from_pending not found in pg_indexes"
+    )
     assert "WHERE" in rows["idx_agent_outbox_from_pending"]
 
 

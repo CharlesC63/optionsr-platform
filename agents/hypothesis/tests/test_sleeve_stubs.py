@@ -169,9 +169,9 @@ def test_sleeve_emits_at_least_one_valid_candidate(sleeve_id):
     valid_underlyings = {"SPY", "SPX", "QQQ", "IWM", "VIX"}
     for cand in result.candidates:
         assert isinstance(cand, Candidate)
-        assert (
-            cand.sleeve_id == sleeve_id
-        ), f"{sleeve_id} emitted foreign candidate sleeve_id={cand.sleeve_id}"
+        assert cand.sleeve_id == sleeve_id, (
+            f"{sleeve_id} emitted foreign candidate sleeve_id={cand.sleeve_id}"
+        )
         # Most stubs use universe[0] = SPY; ZERODTE is SPX-only by spec.
         assert cand.underlying in valid_underlyings
         assert cand.rank >= 1

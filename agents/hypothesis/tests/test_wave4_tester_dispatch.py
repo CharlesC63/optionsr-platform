@@ -135,9 +135,9 @@ def test_applicability_matrix_covers_all_12_sleeves():
 def test_applicability_matrix_lists_all_4_regimes_per_sleeve():
     expected_regimes = set(REGIMES.keys())
     for sid, row in APPLICABILITY.items():
-        assert (
-            set(row.keys()) == expected_regimes
-        ), f"sleeve {sid} row has wrong regime keys: {set(row.keys())}"
+        assert set(row.keys()) == expected_regimes, (
+            f"sleeve {sid} row has wrong regime keys: {set(row.keys())}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -232,9 +232,9 @@ def test_zerodte_dispatcher_with_full_registry_omits_zerodte_in_crisis():
     disp = Dispatcher()  # default: all 12 scanners
     candidates, _ = disp.dispatch(_state_for("crisis"))
     sleeve_ids = {c.sleeve_id for c in candidates}
-    assert (
-        "0DTE" not in sleeve_ids
-    ), f"ZERODTE leaked into crisis dispatch with full registry: {sleeve_ids}"
+    assert "0DTE" not in sleeve_ids, (
+        f"ZERODTE leaked into crisis dispatch with full registry: {sleeve_ids}"
+    )
     # B3 is the *only* sleeve declaring a band that matches the crisis
     # tuple (any/extreme/contracting/negative).
     assert sleeve_ids == {"B3"}, f"crisis applicable set should be {{'B3'}}, got {sleeve_ids}"
@@ -294,9 +294,9 @@ def test_dormant_sleeves_emit_no_candidates_under_full_dispatch_in_any_regime():
     for regime_name in REGIMES:
         candidates, _ = disp.dispatch(_state_for(regime_name))
         emitted_dormant = {c.sleeve_id for c in candidates} & DORMANT_SLEEVES
-        assert (
-            emitted_dormant == set()
-        ), f"dormant sleeves emitted in {regime_name}: {emitted_dormant}"
+        assert emitted_dormant == set(), (
+            f"dormant sleeves emitted in {regime_name}: {emitted_dormant}"
+        )
 
 
 @pytest.mark.parametrize("regime_name", list(REGIMES.keys()))
@@ -339,9 +339,9 @@ def test_full_registry_applicable_set_per_regime(
     """
     disp = Dispatcher()
     routed = {s.id for s in disp.applicable(_state_for(regime_name))}
-    assert (
-        routed == expected_applicable_set
-    ), f"{regime_name}: expected {expected_applicable_set}, got {routed}"
+    assert routed == expected_applicable_set, (
+        f"{regime_name}: expected {expected_applicable_set}, got {routed}"
+    )
 
 
 # ---------------------------------------------------------------------------

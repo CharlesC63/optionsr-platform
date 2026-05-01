@@ -61,9 +61,9 @@ def test_upgrade_to_exactly_0009_creates_two_tables(alembic_cfg, db_url):
     command.upgrade(alembic_cfg, "0009")
     engine = create_engine(db_url, echo=False)
     tables = set(inspect(engine).get_table_names())
-    assert HYPO_TABLES.issubset(
-        tables
-    ), f"missing hypothesis tables at 0009: {HYPO_TABLES - tables}"
+    assert HYPO_TABLES.issubset(tables), (
+        f"missing hypothesis tables at 0009: {HYPO_TABLES - tables}"
+    )
 
 
 def test_stepwise_downgrade_from_0009_drops_only_hypo_tables(alembic_cfg, db_url):
@@ -75,9 +75,9 @@ def test_stepwise_downgrade_from_0009_drops_only_hypo_tables(alembic_cfg, db_url
     engine = create_engine(db_url, echo=False)
     after = set(inspect(engine).get_table_names())
 
-    assert HYPO_TABLES.isdisjoint(
-        after
-    ), f"hypothesis tables survived downgrade: {HYPO_TABLES & after}"
+    assert HYPO_TABLES.isdisjoint(after), (
+        f"hypothesis tables survived downgrade: {HYPO_TABLES & after}"
+    )
     preserved = (at_0009 - HYPO_TABLES) - {"alembic_version"}
     missing = preserved - after
     assert not missing, f"non-hypothesis tables incorrectly dropped: {missing}"
@@ -88,9 +88,9 @@ def test_three_upgrade_downgrade_cycles_clean_up(alembic_cfg, db_url):
         command.upgrade(alembic_cfg, "head")
         engine = create_engine(db_url, echo=False)
         present = set(inspect(engine).get_table_names())
-        assert HYPO_TABLES.issubset(
-            present
-        ), f"cycle {cycle}: missing tables after upgrade: {HYPO_TABLES - present}"
+        assert HYPO_TABLES.issubset(present), (
+            f"cycle {cycle}: missing tables after upgrade: {HYPO_TABLES - present}"
+        )
         command.downgrade(alembic_cfg, "base")
         engine = create_engine(db_url, echo=False)
         after = set(inspect(engine).get_table_names())

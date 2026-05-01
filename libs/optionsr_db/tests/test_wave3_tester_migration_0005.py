@@ -75,9 +75,9 @@ def test_stepwise_downgrade_0005_to_0004_drops_only_risk_tables(alembic_cfg, db_
     engine = create_engine(db_url, echo=False)
     at_0005 = set(inspect(engine).get_table_names())
     risk_tables = {"risk_portfolio_state", "risk_no_trade_ledger", "risk_decisions"}
-    assert risk_tables.issubset(
-        at_0005
-    ), f"Sanity: missing risk tables at 0005: {risk_tables - at_0005}"
+    assert risk_tables.issubset(at_0005), (
+        f"Sanity: missing risk tables at 0005: {risk_tables - at_0005}"
+    )
 
     command.downgrade(alembic_cfg, "0004")
 
@@ -85,9 +85,9 @@ def test_stepwise_downgrade_0005_to_0004_drops_only_risk_tables(alembic_cfg, db_
     after = set(inspect(engine).get_table_names())
 
     # Risk tables gone
-    assert risk_tables.isdisjoint(
-        after
-    ), f"Risk tables still present after downgrade: {risk_tables & after}"
+    assert risk_tables.isdisjoint(after), (
+        f"Risk tables still present after downgrade: {risk_tables & after}"
+    )
     # Everything that existed at 0005 minus the Risk tables must still be
     # present at 0004 (alembic_version excluded — it tracks the rev).
     preserved = (at_0005 - risk_tables) - {"alembic_version"}
@@ -106,9 +106,9 @@ def test_three_upgrade_downgrade_cycles_idempotent(alembic_cfg, db_url):
         command.upgrade(alembic_cfg, "head")
         engine = create_engine(db_url, echo=False)
         present = set(inspect(engine).get_table_names())
-        assert risk_tables.issubset(
-            present
-        ), f"cycle {cycle}: missing risk tables after upgrade: {risk_tables - present}"
+        assert risk_tables.issubset(present), (
+            f"cycle {cycle}: missing risk tables after upgrade: {risk_tables - present}"
+        )
 
         command.downgrade(alembic_cfg, "base")
         engine = create_engine(db_url, echo=False)

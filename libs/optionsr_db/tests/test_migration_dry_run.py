@@ -92,9 +92,9 @@ def test_mvp_tables_exist_after_upgrade(alembic_cfg, tmp_path):
         "no_trade_ledger",
         "circuit_breaker_state",
     }
-    assert expected_tables.issubset(
-        tables
-    ), f"Missing tables after migration: {expected_tables - tables}"
+    assert expected_tables.issubset(tables), (
+        f"Missing tables after migration: {expected_tables - tables}"
+    )
 
 
 def test_agent_outbox_columns(alembic_cfg, tmp_path):
@@ -120,9 +120,9 @@ def test_agent_outbox_columns(alembic_cfg, tmp_path):
         "failure_reason",
         "retry_count",
     }
-    assert required_columns.issubset(
-        col_names
-    ), f"Missing columns in agent_outbox: {required_columns - col_names}"
+    assert required_columns.issubset(col_names), (
+        f"Missing columns in agent_outbox: {required_columns - col_names}"
+    )
 
 
 def test_trade_ledger_columns(alembic_cfg, tmp_path):
@@ -162,9 +162,9 @@ def test_circuit_breaker_state_columns(alembic_cfg, tmp_path):
     col_names = {col["name"] for col in inspector.get_columns("circuit_breaker_state")}
 
     required = {"scope", "status", "action", "triggered_by", "triggered_at"}
-    assert required.issubset(
-        col_names
-    ), f"Missing columns in circuit_breaker_state: {required - col_names}"
+    assert required.issubset(col_names), (
+        f"Missing columns in circuit_breaker_state: {required - col_names}"
+    )
 
 
 def test_no_trade_ledger_has_gate_failed_column(alembic_cfg, tmp_path):

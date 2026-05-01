@@ -180,15 +180,15 @@ class TestFG01RestartAfterTrip:
         # 6. We must NOT have published a fill_report; instead a rejection
         #    with category override "breaker_tripped" should appear.
         published_types = [m["message_type"] for m in outbox.published]
-        assert (
-            "fill_report" not in published_types
-        ), f"Hydrated open breaker must veto fill emission; got published={published_types}"
+        assert "fill_report" not in published_types, (
+            f"Hydrated open breaker must veto fill emission; got published={published_types}"
+        )
         rejections = [m for m in outbox.published if m["message_type"] == "order_rejected"]
         assert rejections, "Expected an order_rejected publish for the blocked fill"
         first_reject = rejections[0]["payload"]
-        assert (
-            "[breaker_tripped]" in first_reject["ibkr_error_msg"]
-        ), f"Rejection should be tagged breaker_tripped, got {first_reject}"
+        assert "[breaker_tripped]" in first_reject["ibkr_error_msg"], (
+            f"Rejection should be tagged breaker_tripped, got {first_reject}"
+        )
 
         # 7. Order should have transitioned to rejected.
         assert order.status is OrderStatus.REJECTED
@@ -317,9 +317,9 @@ class TestFG02SignedSlippage:
                 side=other,
             )
         )
-        assert (
-            s_this == -s_other
-        ), f"BUY/SELL slippage sign symmetry broken: {side}={s_this} vs {other}={s_other}"
+        assert s_this == -s_other, (
+            f"BUY/SELL slippage sign symmetry broken: {side}={s_this} vs {other}={s_other}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -390,9 +390,9 @@ class TestFG05SyntheticTraceLogged:
             out = _trace_or_synthetic(None, context="unit_test_missing")
         # Returned value is a real UUID (schema requires format=uuid).
         uuid.UUID(out)
-        assert any(
-            "synthetic_trace_id_fabricated" in rec.message for rec in caplog.records
-        ), f"expected fabrication WARN, saw {[r.message for r in caplog.records]}"
+        assert any("synthetic_trace_id_fabricated" in rec.message for rec in caplog.records), (
+            f"expected fabrication WARN, saw {[r.message for r in caplog.records]}"
+        )
 
 
 # ---------------------------------------------------------------------------

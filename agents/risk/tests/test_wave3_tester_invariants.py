@@ -170,9 +170,9 @@ def test_kelly_monotone_non_decreasing_in_aum(risk_settings: RiskSettings) -> No
     )
     aums = [10_000.0, 50_000.0, 100_000.0, 500_000.0, 1_000_000.0]
     contracts = [compute_size(aum=a, **base).contracts for a in aums]
-    assert (
-        contracts == sorted(contracts)
-    ), f"Sized contracts must be non-decreasing in AUM, got {dict(zip(aums, contracts, strict=False))}"
+    assert contracts == sorted(contracts), (
+        f"Sized contracts must be non-decreasing in AUM, got {dict(zip(aums, contracts, strict=False))}"
+    )
 
 
 def test_kelly_invariant_monotone_in_kelly_tier(risk_settings: RiskSettings) -> None:
@@ -197,9 +197,9 @@ def test_kelly_invariant_monotone_in_kelly_tier(risk_settings: RiskSettings) -> 
     contracts = [
         compute_size(sleeve_alloc=_alloc(tier=t, cap=1.0), **base).contracts for t in tiers
     ]
-    assert (
-        contracts == sorted(contracts)
-    ), f"Sized contracts must be non-decreasing in tier, got {dict(zip(tiers, contracts, strict=False))}"
+    assert contracts == sorted(contracts), (
+        f"Sized contracts must be non-decreasing in tier, got {dict(zip(tiers, contracts, strict=False))}"
+    )
 
 
 # ---------------------------------------------------------------------------

@@ -73,17 +73,17 @@ class TestRoundTripIdempotency:
             command.upgrade(alembic_cfg, "0007")
             engine = create_engine(db_url, echo=False)
             inspector = inspect(engine)
-            assert "signal_research_findings" in set(
-                inspector.get_table_names()
-            ), f"cycle {i}: table missing after upgrade"
+            assert "signal_research_findings" in set(inspector.get_table_names()), (
+                f"cycle {i}: table missing after upgrade"
+            )
             engine.dispose()
 
             command.downgrade(alembic_cfg, "base")
             engine = create_engine(db_url, echo=False)
             inspector = inspect(engine)
-            assert "signal_research_findings" not in set(
-                inspector.get_table_names()
-            ), f"cycle {i}: table not dropped after downgrade"
+            assert "signal_research_findings" not in set(inspector.get_table_names()), (
+                f"cycle {i}: table not dropped after downgrade"
+            )
             engine.dispose()
 
     def test_three_cycles_index_state_clean(self, alembic_cfg: Config, db_url: str) -> None:
@@ -93,9 +93,9 @@ class TestRoundTripIdempotency:
             engine = create_engine(db_url, echo=False)
             inspector = inspect(engine)
             indexes = {ix["name"] for ix in inspector.get_indexes("signal_research_findings")}
-            assert (
-                "idx_signal_research_findings_sleeve" in indexes
-            ), f"cycle {i}: missing sleeve index"
+            assert "idx_signal_research_findings_sleeve" in indexes, (
+                f"cycle {i}: missing sleeve index"
+            )
             engine.dispose()
             command.downgrade(alembic_cfg, "base")
 

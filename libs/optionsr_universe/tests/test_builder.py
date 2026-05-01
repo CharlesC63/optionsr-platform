@@ -184,9 +184,9 @@ def test_sndk_lite_inclusion_simulation(builder: UniverseBuilder) -> None:
         *[_make_candidate(f"FILL{i:03d}") for i in range(150)],
     ]
     snap = builder.build(cands, as_of=pd.Timestamp("2026-05-01"))
-    assert (
-        "SNDK" in snap.members
-    ), f"SNDK should qualify; rejected: {snap.rejected.get('SNDK', 'no')}"
-    assert (
-        "LITE" in snap.members
-    ), f"LITE should qualify; rejected: {snap.rejected.get('LITE', 'no')}"
+    assert "SNDK" in snap.members, (
+        f"SNDK should qualify; rejected: {snap.rejected.get('SNDK', 'no')}"
+    )
+    assert "LITE" in snap.members, (
+        f"LITE should qualify; rejected: {snap.rejected.get('LITE', 'no')}"
+    )
