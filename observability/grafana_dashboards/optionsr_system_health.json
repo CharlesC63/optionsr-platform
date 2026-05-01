@@ -1,0 +1,93 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": "-- Grafana --",
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations and Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "description": "OptionsR Phase 0 system health dashboard. Shows up/down state of all seven agents and three services, plus request latency and error rate per endpoint. Extended in Phase 1+ with sleeve PnL, position counts, and risk gauges.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "description": "Up/Down state of every OptionsR agent and service. Green = scrape succeeded in last interval. Red = scrape failed (likely container down or port unreachable).",
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {"options": {"0": {"color": "red", "text": "DOWN"}}, "type": "value"},
+            {"options": {"1": {"color": "green", "text": "UP"}}, "type": "value"}
+          ],
+          "thresholds": {"mode": "absolute", "steps": [{"color": "red", "value": null}, {"color": "green", "value": 1}]}
+        }
+      },
+      "gridPos": {"h": 6, "w": 24, "x": 0, "y": 0},
+      "id": 1,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "horizontal",
+        "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": false},
+        "textMode": "value_and_name"
+      },
+      "pluginVersion": "10.0.0",
+      "targets": [
+        {"expr": "up{job=~\"optionsr_agents|optionsr_services\"}", "legendFormat": "{{agent}}{{service}}", "refId": "A"}
+      ],
+      "title": "Agent and Service Health",
+      "type": "stat"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "description": "p95 request latency per agent endpoint, computed from histogram buckets emitted by FastAPI OTel instrumentation.",
+      "fieldConfig": {
+        "defaults": {"unit": "s", "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "yellow", "value": 0.5}, {"color": "red", "value": 2}]}}
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 6},
+      "id": 2,
+      "targets": [
+        {"expr": "histogram_quantile(0.95, sum(rate(http_server_duration_seconds_bucket[5m])) by (le, job, http_route))", "legendFormat": "{{job}} {{http_route}}", "refId": "A"}
+      ],
+      "title": "Request Latency p95 by Endpoint",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "description": "Error rate (5xx responses per second) per agent. A non-zero rate during live trading hours triggers a PagerDuty alert in staging/prod.",
+      "fieldConfig": {
+        "defaults": {"unit": "reqps", "thresholds": {"mode": "absolute", "steps": [{"color": "green", "value": null}, {"color": "red", "value": 0.1}]}}
+      },
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 6},
+      "id": 3,
+      "targets": [
+        {"expr": "sum(rate(http_server_requests_total{http_status_code=~\"5..\"}[5m])) by (job)", "legendFormat": "{{job}}", "refId": "A"}
+      ],
+      "title": "5xx Error Rate by Service",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 38,
+  "style": "dark",
+  "tags": ["optionsr", "phase-0", "health"],
+  "templating": {"list": []},
+  "time": {"from": "now-3h", "to": "now"},
+  "timepicker": {},
+  "timezone": "America/New_York",
+  "title": "OptionsR System Health",
+  "uid": "optionsr-system-health",
+  "version": 1,
+  "weekStart": ""
+}

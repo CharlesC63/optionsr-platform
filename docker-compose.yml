@@ -1,0 +1,220 @@
+# OptionsR local development stack.
+#
+# Brings up all seven agents, all three user-facing services, Postgres, Redis,
+# Prometheus, Grafana, and Loki on a shared bridge network. Used by
+# scripts/run_local.sh and by the integration test suite in CI.
+#
+# Production deploys do NOT use this file. AWS staging/prod runs the same
+# images on ECS Fargate per infra/environments/<env>/.
+
+name: optionsr
+
+x-common-env: &common-env
+  ENVIRONMENT: dev
+  LOG_LEVEL: info
+  POSTGRES_DSN: postgresql://optionsr:optionsr@postgres:5432/optionsr
+  REDIS_URL: redis://redis:6379/0
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://prometheus:9090
+  # Local dev runs in backtest mode so the parity gate does not block boot
+  # before TOS reference fixtures are exported. Override per-service when
+  # exercising live or live-shadow flows.
+  OPTIONSR_RUN_MODE: backtest
+
+x-agent-base: &agent-base
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  networks:
+    - optionsr_net
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: optionsr
+      POSTGRES_PASSWORD: optionsr
+      POSTGRES_DB: optionsr
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U optionsr"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - optionsr_net
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - optionsr_net
+
+  prometheus:
+    image: prom/prometheus:v2.55.0
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - optionsr_net
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: optionsr
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./observability/grafana_dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    networks:
+      - optionsr_net
+
+  loki:
+    image: grafana/loki:3.2.0
+    command: -config.file=/etc/loki/loki-config.yaml
+    volumes:
+      - ./observability/loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - lokidata:/loki
+    ports:
+      - "3100:3100"
+    networks:
+      - optionsr_net
+
+  # ---- Agents (8001-8007) ----
+
+  orchestrator:
+    <<: *agent-base
+    build:
+      context: .
+      dockerfile: agents/orchestrator/Dockerfile
+    environment:
+      <<: *common-env
+      AGENT_NAME: orchestrator
+    ports:
+      - "8001:8001"
+
+  regime:
+    <<: *agent-base
+    build:
+      context: .
+      dockerfile: agents/regime/Dockerfile
+    environment:
+      <<: *common-env
+      AGENT_NAME: regime
+    ports:
+      - "8002:8002"
+
+  hypothesis:
+    <<: *agent-base
+    build:
+      context: .
+      dockerfile: agents/hypothesis/Dockerfile
+    environment:
+      <<: *common-env
+      AGENT_NAME: hypothesis
+    ports:
+      - "8003:8003"
+
+  signal_research:
+    <<: *agent-base
+    build:
+      context: .
+      dockerfile: agents/signal_research/Dockerfile
+    environment:
+      <<: *common-env
+      AGENT_NAME: signal_research
+    ports:
+      - "8004:8004"
+
+  risk:
+    <<: *agent-base
+    build:
+      context: .
+      dockerfile: agents/risk/Dockerfile
+    environment:
+      <<: *common-env
+      AGENT_NAME: risk
+    ports:
+      - "8005:8005"
+
+  execution:
+    <<: *agent-base
+    build:
+      context: .
+      dockerfile: agents/execution/Dockerfile
+    environment:
+      <<: *common-env
+      AGENT_NAME: execution
+    ports:
+      - "8006:8006"
+
+  monitor:
+    <<: *agent-base
+    build:
+      context: .
+      dockerfile: agents/monitor/Dockerfile
+    environment:
+      <<: *common-env
+      AGENT_NAME: monitor
+    ports:
+      - "8007:8007"
+
+  # ---- User-facing services (9001-9003) ----
+
+  visualization_spotgamma:
+    <<: *agent-base
+    build:
+      context: .
+      dockerfile: services/visualization_spotgamma/Dockerfile
+    environment:
+      <<: *common-env
+      SERVICE_NAME: visualization_spotgamma
+    ports:
+      - "9001:9001"
+
+  scanner_optionsr:
+    <<: *agent-base
+    build:
+      context: .
+      dockerfile: services/scanner_optionsr/Dockerfile
+    environment:
+      <<: *common-env
+      SERVICE_NAME: scanner_optionsr
+    ports:
+      - "9002:9002"
+
+  research_lab:
+    <<: *agent-base
+    build:
+      context: .
+      dockerfile: services/research_lab/Dockerfile
+    environment:
+      <<: *common-env
+      SERVICE_NAME: research_lab
+    ports:
+      - "9003:9003"
+
+networks:
+  optionsr_net:
+    driver: bridge
+
+volumes:
+  pgdata:
+  promdata:
+  grafanadata:
+  lokidata:
