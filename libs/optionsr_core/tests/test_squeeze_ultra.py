@@ -125,9 +125,9 @@ class TestSqueezeUltraBasic:
         # The first 100 bars are deliberately compressed — squeeze_type must
         # exceed 0 on at least some of them after the warmup window.
         compressed_window = st.iloc[30:100]
-        assert (
-            compressed_window > 0
-        ).any(), "expected some non-zero squeeze_type during the compression window"
+        assert (compressed_window > 0).any(), (
+            "expected some non-zero squeeze_type during the compression window"
+        )
 
     def test_state_str_consistent_with_values(self, synthetic_uptrend_ohlcv: pd.DataFrame) -> None:
         result = SqueezeUltra().compute(synthetic_uptrend_ohlcv)
