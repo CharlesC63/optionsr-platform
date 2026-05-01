@@ -84,10 +84,25 @@ b3_score:
   gate_threshold: 10.0  # legacy threshold; recalibrate during walk-forward
 
 sizing:
-  kelly_tier: eighth  # locked for first 100 trades
+  # Locked 2026-05-01 per Decision Lock 12 (revised twice).
+  # Quarter-Kelly is the LAUNCH tier for Sleeve A (risk-managed flat
+  # across all sleeves at launch). Sleeve A graduates to Half-Kelly
+  # after 100 clean trades, Sharpe > 0.8, max DD < 20%.
+  # Half-Kelly is the permanent ceiling. Never go above 0.5 Kelly.
+  # Full Kelly = (bp - q)/b = (1.0 * 0.55 - 0.45)/1.0 = 0.10 (10% NLV).
+  # Quarter-Kelly = 2.5% NLV per trade = $150 at $6K.
+  # Half-Kelly = 5% NLV per trade = $300 at $6K (graduation target).
+  kelly_tier: quarter
+  kelly_full_fraction: 0.10           # full Kelly given p=0.55, b=1.0
+  kelly_ceiling_fraction: 0.50         # half-Kelly is the permanent ceiling
+  graduation:
+    target_tier: half
+    min_trades: 100
+    min_sharpe: 0.8
+    max_drawdown_pct: 20.0
   caps:
-    per_name_usd: 300.0
-    per_sleeve_pct: 0.25
+    per_name_usd: 150.0                # Quarter-Kelly cap (was 300 at Half)
+    per_sleeve_pct: 0.20               # tighter at Quarter to keep combined sleeve exposure bounded
     per_day_pct: 0.02
     per_iv_vega_pct: 0.01
   haircut: 0.5
