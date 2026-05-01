@@ -1,9 +1,10 @@
 variable "environment" {
-  description = "Environment label."
+  description = "Environment label (dev / staging / prod)."
   type        = string
 }
 
 variable "tags" {
-  type    = map(string)
-  default = {}
+  description = "Extra tags applied to every resource."
+  type        = map(string)
+  default     = {}
 }

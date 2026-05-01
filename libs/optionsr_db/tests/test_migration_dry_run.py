@@ -1,0 +1,209 @@
+"""Migration dry-run test — verifies migration 0001 syntax on in-memory SQLite.
+
+SQLite is used for syntax checking only. Real validation happens in CI
+with a Postgres container (see .github/workflows/ci.yml integration job).
+
+Why SQLite is sufficient for this test:
+- Alembic renders the migration against SQLAlchemy's dialect abstraction.
+- SQLite accepts CREATE TABLE / CREATE INDEX / DROP TABLE syntax used here.
+- Postgres-specific DDL (partial indexes with WHERE clauses) is wrapped in
+  `postgresql_where=` kwargs that Alembic emits only for Postgres — SQLite
+  silently drops them, which is fine for a syntax check.
+- The test confirms the Python migration code is importable, the upgrade()
+  and downgrade() functions run without exception, and the schema round-trips.
+
+For Postgres-specific validation (JSONB, UUID, CHECK constraints, partial
+indexes), see the integration test job in CI that spins up postgres:16-alpine.
+"""
+
+from __future__ import annotations
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import create_engine, inspect
+
+# ---------------------------------------------------------------------------
+# Fixtures
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture()
+def alembic_cfg(tmp_path):
+    """Return an Alembic Config pointing at in-memory SQLite."""
+    import pathlib
+
+    # Use absolute path so tests work regardless of cwd
+    migrations_dir = pathlib.Path(__file__).parent.parent / "src" / "optionsr_db" / "migrations"
+    cfg = Config()
+    cfg.set_main_option("script_location", str(migrations_dir))
+    cfg.set_main_option(
+        "sqlalchemy.url",
+        f"sqlite:///{tmp_path}/test_optionsr.db",
+    )
+    # Use a simple file_template to avoid timestamp issues in SQLite filenames
+    cfg.set_main_option("file_template", "%%(rev)s_%%(slug)s")
+    return cfg
+
+
+@pytest.fixture()
+def sqlite_engine(tmp_path):
+    """Return a SQLAlchemy engine connected to in-memory SQLite."""
+    return create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+
+
+# ---------------------------------------------------------------------------
+# Tests
+# ---------------------------------------------------------------------------
+
+
+def test_migration_0001_upgrade_runs(alembic_cfg):
+    """upgrade() on migration 0001 completes without exception."""
+    command.upgrade(alembic_cfg, "head")
+
+
+def test_migration_0001_downgrade_runs(alembic_cfg):
+    """downgrade() on migration 0001 completes without exception."""
+    command.upgrade(alembic_cfg, "head")
+    command.downgrade(alembic_cfg, "base")
+
+
+def test_migration_round_trip(alembic_cfg):
+    """upgrade → downgrade → upgrade is idempotent."""
+    command.upgrade(alembic_cfg, "head")
+    command.downgrade(alembic_cfg, "base")
+    command.upgrade(alembic_cfg, "head")  # must not raise
+
+
+def test_mvp_tables_exist_after_upgrade(alembic_cfg, tmp_path):
+    """All 7 MVP tables are present after upgrading to head."""
+    command.upgrade(alembic_cfg, "head")
+
+    engine = create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+
+    expected_tables = {
+        "agent_outbox",
+        "agent_dead_letter",
+        "regime_history",
+        "signal_library",
+        "trade_ledger",
+        "no_trade_ledger",
+        "circuit_breaker_state",
+    }
+    assert expected_tables.issubset(
+        tables
+    ), f"Missing tables after migration: {expected_tables - tables}"
+
+
+def test_agent_outbox_columns(alembic_cfg, tmp_path):
+    """agent_outbox has all required columns from Lock 15 spec."""
+    command.upgrade(alembic_cfg, "head")
+
+    engine = create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+    inspector = inspect(engine)
+    col_names = {col["name"] for col in inspector.get_columns("agent_outbox")}
+
+    required_columns = {
+        "id",
+        "agent_from",
+        "agent_to",
+        "message_type",
+        "schema_version",
+        "payload",
+        "trace_id",
+        "dedup_key",
+        "created_at",
+        "processed_at",
+        "failed_at",
+        "failure_reason",
+        "retry_count",
+    }
+    assert required_columns.issubset(
+        col_names
+    ), f"Missing columns in agent_outbox: {required_columns - col_names}"
+
+
+def test_trade_ledger_columns(alembic_cfg, tmp_path):
+    """trade_ledger has trade lifecycle columns from agent_message_contracts §2."""
+    command.upgrade(alembic_cfg, "head")
+
+    engine = create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+    inspector = inspect(engine)
+    col_names = {col["name"] for col in inspector.get_columns("trade_ledger")}
+
+    required = {
+        "trade_id",
+        "signal_id",
+        "sleeve_id",
+        "trace_id",
+        "underlying",
+        "strategy_type",
+        "legs",
+        "action",
+        "quantity",
+        "limit_price",
+        "status",
+        "approved_at",
+        "filled_at",
+        "fill_price",
+        "broker_order_id",
+    }
+    assert required.issubset(col_names), f"Missing columns in trade_ledger: {required - col_names}"
+
+
+def test_circuit_breaker_state_columns(alembic_cfg, tmp_path):
+    """circuit_breaker_state has scope (unique) + status + action columns."""
+    command.upgrade(alembic_cfg, "head")
+
+    engine = create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+    inspector = inspect(engine)
+    col_names = {col["name"] for col in inspector.get_columns("circuit_breaker_state")}
+
+    required = {"scope", "status", "action", "triggered_by", "triggered_at"}
+    assert required.issubset(
+        col_names
+    ), f"Missing columns in circuit_breaker_state: {required - col_names}"
+
+
+def test_no_trade_ledger_has_gate_failed_column(alembic_cfg, tmp_path):
+    """no_trade_ledger.gate_failed column exists — required for quarterly review."""
+    command.upgrade(alembic_cfg, "head")
+
+    engine = create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+    inspector = inspect(engine)
+    col_names = {col["name"] for col in inspector.get_columns("no_trade_ledger")}
+
+    assert "gate_failed" in col_names
+    assert "rejection_reason" in col_names
+    assert "candidate_data" in col_names
+
+
+def test_alembic_version_table_created(alembic_cfg, tmp_path):
+    """Alembic creates its version tracking table."""
+    command.upgrade(alembic_cfg, "head")
+
+    engine = create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+    assert "alembic_version" in tables
+
+
+def test_migration_module_importable():
+    """Migration file is importable as a Python module (via importlib for digit-prefixed name)."""
+    import importlib.util
+    import pathlib
+
+    versions_dir = (
+        pathlib.Path(__file__).parent.parent / "src" / "optionsr_db" / "migrations" / "versions"
+    )
+    migration_file = versions_dir / "0001_initial.py"
+    spec = importlib.util.spec_from_file_location("migration_0001", migration_file)
+    assert spec is not None, "Could not load migration spec"
+    mod = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(mod)  # type: ignore[union-attr]
+    assert hasattr(mod, "upgrade")
+    assert hasattr(mod, "downgrade")
+    assert mod.revision == "0001"
+    assert mod.down_revision is None

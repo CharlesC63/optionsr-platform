@@ -24,8 +24,19 @@ repos:
       - id: mypy
         additional_dependencies:
           - pydantic>=2.5
+          - pydantic-settings>=2.0
           - types-PyYAML
+          - types-redis
+          - types-jsonschema
           - pyarrow
+          - asyncpg
+          - redis
+          - sqlalchemy>=2.0
+          - alembic
+          - fastapi
+          - prometheus-client
+          - starlette
+          - opentelemetry-api
         args: [--config-file=pyproject.toml]
         files: ^(libs|agents|services)/.*\.py$
         exclude: ^.*tests/.*$

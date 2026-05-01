@@ -245,6 +245,35 @@ terraform.rc
 test_fixtures/*.csv
 !test_fixtures/.gitkeep
 
+# Secrets and credentials — NEVER COMMIT
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+OptionsUltra.pem
+secrets.yaml
+secrets.yml
+secrets.json
+.envrc.local
+credentials.json
+aws-credentials
+.aws/
+
+# Terraform variable files — may contain account IDs, CIDRs, secrets
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# Environment files — all variants. Keep examples explicitly tracked.
+.env.*
+!.env.example
+!.env.test.example
+
+# Docker compose overrides for local dev — never commit
+docker-compose.override.yml
+docker-compose.override.yaml
+
 # Runtime artifact written by parity tests; the gate reads it at boot.
 .parity_status.json
 

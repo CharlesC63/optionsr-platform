@@ -4,17 +4,31 @@
 # Prometheus, Grafana, and Loki on a shared bridge network. Used by
 # scripts/run_local.sh and by the integration test suite in CI.
 #
-# Production deploys do NOT use this file. AWS staging/prod runs the same
-# images on ECS Fargate per infra/environments/<env>/.
+# Production deploys do NOT use this file directly. AWS staging/prod runs the same
+# images on the EC2 host via `docker compose up` per Lock 16 (infra/environments/dev/).
+#
+# CREDENTIALS (Audit Finding 3 fix, 2026-05-01):
+#   Hardcoded passwords replaced with environment variable substitution.
+#   For local dev, create docker-compose.override.yml (gitignored) or set env vars.
+#   See: docker-compose.override.yml.example
+#
+#   POSTGRES_PASSWORD env var:
+#     - If unset: falls back to "optionsr-dev-only-not-for-production" (local dev only)
+#     - On EC2: injected by ec2_bootstrap.sh from AWS Secrets Manager
+#     - Never commit a real password to this file
+#
+#   GF_SECURITY_ADMIN_PASSWORD env var:
+#     - Same pattern as POSTGRES_PASSWORD
+#     - Set via docker-compose.override.yml or AWS Secrets Manager on EC2
 
 name: optionsr
 
 x-common-env: &common-env
   ENVIRONMENT: dev
   LOG_LEVEL: info
-  POSTGRES_DSN: postgresql://optionsr:optionsr@postgres:5432/optionsr
+  POSTGRES_DSN: "postgresql://optionsr:${POSTGRES_PASSWORD:-optionsr-dev-only-not-for-production}@postgres:5432/optionsr"
   REDIS_URL: redis://redis:6379/0
-  OTEL_EXPORTER_OTLP_ENDPOINT: http://prometheus:9090
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
   # Local dev runs in backtest mode so the parity gate does not block boot
   # before TOS reference fixtures are exported. Override per-service when
   # exercising live or live-shadow flows.
@@ -33,54 +47,106 @@ x-agent-base: &agent-base
 services:
   postgres:
     image: postgres:16-alpine
+    # Lock 16: max_connections=200 per tuned postgresql.conf
+    # (7 agents x asyncpg max_size=20 = 140 connections; 200 for headroom)
+    command: >
+      postgres
+        -c max_connections=200
+        -c shared_buffers=384MB
+        -c effective_cache_size=1GB
+        -c work_mem=4MB
+        -c maintenance_work_mem=64MB
+        -c checkpoint_completion_target=0.9
+        -c wal_buffers=16MB
+        -c random_page_cost=1.5
+        -c effective_io_concurrency=200
+        -c log_min_duration_statement=500
+        -c log_lock_waits=on
     environment:
       POSTGRES_USER: optionsr
-      POSTGRES_PASSWORD: optionsr
+      # Audit Finding 3: replaced hardcoded "optionsr" with substitution pattern.
+      # Default "optionsr-dev-only-not-for-production" is safe for LOCAL DEV ONLY.
+      # On EC2: ec2_bootstrap.sh fetches the real password from Secrets Manager.
+      # Override for real deployments via docker-compose.override.yml.
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-optionsr-dev-only-not-for-production}"
       POSTGRES_DB: optionsr
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U optionsr"]
       interval: 5s
       timeout: 5s
       retries: 10
+    # Lock 16 resource limits (EC2 t3.medium: 2 vCPU, 4 GB RAM)
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+          cpus: "1.0"
     networks:
       - optionsr_net
 
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redisdata:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.25"
     networks:
       - optionsr_net
 
   prometheus:
     image: prom/prometheus:v2.55.0
     volumes:
-      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - promdata:/prometheus
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=30d"
+      - "--web.enable-lifecycle"
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.25"
     networks:
       - optionsr_net
 
   grafana:
     image: grafana/grafana:11.2.0
     environment:
-      GF_SECURITY_ADMIN_PASSWORD: optionsr
+      # Audit Finding 3: replaced hardcoded "optionsr" with substitution pattern.
+      GF_SECURITY_ADMIN_PASSWORD: "${GF_SECURITY_ADMIN_PASSWORD:-optionsr-dev-only-not-for-production}"
       GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: "http://%(domain)s:3000"
     volumes:
-      - ./observability/grafana_dashboards:/var/lib/grafana/dashboards:ro
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafanadata:/var/lib/grafana
     ports:
       - "3000:3000"
+    depends_on:
+      - prometheus
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.25"
     networks:
       - optionsr_net
 
@@ -91,11 +157,36 @@ services:
       - ./observability/loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
       - lokidata:/loki
     ports:
-      - "3100:3100"
+      - "127.0.0.1:3100:3100"
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.25"
+    networks:
+      - optionsr_net
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.25"
     networks:
       - optionsr_net
 
   # ---- Agents (8001-8007) ----
+  # NOTE: Agent images do not exist yet — these services will fail to start
+  # until Wave 2-4 Quants build the agent images (per Lock 18 build plan).
+  # On EC2 first boot, ec2_bootstrap.sh starts postgres/redis/prometheus/grafana/jaeger only.
+  # Start agents after images are available: docker compose up -d orchestrator monitor ...
 
   orchestrator:
     <<: *agent-base
@@ -106,7 +197,7 @@ services:
       <<: *common-env
       AGENT_NAME: orchestrator
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
 
   regime:
     <<: *agent-base
@@ -117,7 +208,7 @@ services:
       <<: *common-env
       AGENT_NAME: regime
     ports:
-      - "8002:8002"
+      - "127.0.0.1:8002:8002"
 
   hypothesis:
     <<: *agent-base
@@ -128,7 +219,7 @@ services:
       <<: *common-env
       AGENT_NAME: hypothesis
     ports:
-      - "8003:8003"
+      - "127.0.0.1:8003:8003"
 
   signal_research:
     <<: *agent-base
@@ -139,7 +230,7 @@ services:
       <<: *common-env
       AGENT_NAME: signal_research
     ports:
-      - "8004:8004"
+      - "127.0.0.1:8004:8004"
 
   risk:
     <<: *agent-base
@@ -150,7 +241,7 @@ services:
       <<: *common-env
       AGENT_NAME: risk
     ports:
-      - "8005:8005"
+      - "127.0.0.1:8005:8005"
 
   execution:
     <<: *agent-base
@@ -161,7 +252,7 @@ services:
       <<: *common-env
       AGENT_NAME: execution
     ports:
-      - "8006:8006"
+      - "127.0.0.1:8006:8006"
 
   monitor:
     <<: *agent-base
@@ -172,7 +263,7 @@ services:
       <<: *common-env
       AGENT_NAME: monitor
     ports:
-      - "8007:8007"
+      - "127.0.0.1:8007:8007"
 
   # ---- User-facing services (9001-9003) ----
 
@@ -185,7 +276,7 @@ services:
       <<: *common-env
       SERVICE_NAME: visualization_spotgamma
     ports:
-      - "9001:9001"
+      - "127.0.0.1:9001:9001"
 
   scanner_optionsr:
     <<: *agent-base
@@ -196,7 +287,7 @@ services:
       <<: *common-env
       SERVICE_NAME: scanner_optionsr
     ports:
-      - "9002:9002"
+      - "127.0.0.1:9002:9002"
 
   research_lab:
     <<: *agent-base
@@ -207,7 +298,7 @@ services:
       <<: *common-env
       SERVICE_NAME: research_lab
     ports:
-      - "9003:9003"
+      - "127.0.0.1:9003:9003"
 
 networks:
   optionsr_net:
@@ -215,6 +306,7 @@ networks:
 
 volumes:
   pgdata:
+  redisdata:
   promdata:
   grafanadata:
   lokidata:

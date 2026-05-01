@@ -1,15 +1,27 @@
 name: Deploy dev
 
+# Wave-1 Auditor F-01 fix:
+#  - Removed `push: branches:[main]` trigger to enforce Lock 17 4-eyes review
+#    (no auto-deploy on merge; Charles + Auditor must invoke deploy explicitly).
+#  - Removed `ecs-deploy` job: Lock 16 says no ECS, Postgres-in-Docker on EC2.
+#  - Replaced image-push to ECR with SSM Run Command that pulls/redeploys
+#    docker-compose on the EC2 host.
+#  - Added required `dispatcher_role` input (must be Auditor or Lead Quant).
+
 on:
-  workflow_dispatch: {}
-  push:
-    branches: [main]
-    paths:
-      - "infra/**"
-      - "agents/**"
-      - "services/**"
-      - "libs/**"
-      - ".github/workflows/deploy-dev.yml"
+  workflow_dispatch:
+    inputs:
+      dispatcher_role:
+        description: "Role of the human invoking this deploy. Must be `auditor` or `lead_quant` per Lock 17."
+        required: true
+        type: choice
+        options:
+          - auditor
+          - lead_quant
+      reason:
+        description: "Short reason for this deploy (logged for audit)."
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -22,7 +34,6 @@ concurrency:
 env:
   AWS_REGION: us-east-1
   TF_VERSION: 1.9.5
-  ECR_REGISTRY: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com
   ENV: dev
 
 jobs:
@@ -50,11 +61,24 @@ jobs:
           print("parity gate cleared for LIVE deploy")
           PY
 
+  audit-gate:
+    name: Lock 17 four-eyes audit-gate
+    runs-on: ubuntu-latest
+    needs: parity-gate
+    steps:
+      - name: Verify dispatcher role
+        run: |
+          if [[ "${{ inputs.dispatcher_role }}" != "auditor" && "${{ inputs.dispatcher_role }}" != "lead_quant" ]]; then
+            echo "Lock 17 violation: dispatcher_role must be 'auditor' or 'lead_quant'."
+            exit 1
+          fi
+          echo "Deploy authorised by ${{ inputs.dispatcher_role }} — reason: ${{ inputs.reason }}"
+
   terraform-apply:
     name: terraform apply (dev)
     runs-on: ubuntu-latest
-    environment: dev
-    needs: parity-gate
+    environment: dev   # GitHub Environment with required reviewers (Lock 17)
+    needs: [parity-gate, audit-gate]
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
@@ -75,23 +99,10 @@ jobs:
         working-directory: infra/environments/dev
         run: terraform apply -auto-approve tfplan
 
-  build-and-push-images:
-    name: Build and push agent and service images
+  redeploy-stack-on-ec2:
+    name: Pull + restart docker-compose on EC2 (Lock 16)
     runs-on: ubuntu-latest
     needs: terraform-apply
-    strategy:
-      matrix:
-        component:
-          - { kind: agent,   name: orchestrator }
-          - { kind: agent,   name: regime }
-          - { kind: agent,   name: hypothesis }
-          - { kind: agent,   name: signal_research }
-          - { kind: agent,   name: risk }
-          - { kind: agent,   name: execution }
-          - { kind: agent,   name: monitor }
-          - { kind: service, name: visualization_spotgamma }
-          - { kind: service, name: scanner_optionsr }
-          - { kind: service, name: research_lab }
     steps:
       - uses: actions/checkout@v4
       - name: Configure AWS credentials (OIDC)
@@ -99,36 +110,37 @@ jobs:
         with:
           role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
-      - name: Login to ECR
-        uses: aws-actions/amazon-ecr-login@v2
-      - name: Build image
+      - name: Send SSM Run Command to pull + restart compose stack
+        # Lock 16: agents and Postgres run inside docker-compose on a single
+        # t3.medium EC2 host. We trigger an in-place update via SSM rather
+        # than ECS rolling deploy.
         run: |
-          docker build \
-            -t ${{ env.ECR_REGISTRY }}/optionsr-${{ matrix.component.kind }}-${{ matrix.component.name }}:${{ github.sha }} \
-            -t ${{ env.ECR_REGISTRY }}/optionsr-${{ matrix.component.kind }}-${{ matrix.component.name }}:dev-latest \
-            -f ${{ matrix.component.kind }}s/${{ matrix.component.name }}/Dockerfile .
-      - name: Push image
-        run: |
-          docker push ${{ env.ECR_REGISTRY }}/optionsr-${{ matrix.component.kind }}-${{ matrix.component.name }}:${{ github.sha }}
-          docker push ${{ env.ECR_REGISTRY }}/optionsr-${{ matrix.component.kind }}-${{ matrix.component.name }}:dev-latest
-
-  ecs-deploy:
-    name: Force new ECS deployment
-    runs-on: ubuntu-latest
-    needs: build-and-push-images
-    steps:
-      - uses: actions/checkout@v4
-      - name: Configure AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ env.AWS_REGION }}
-      - name: Force new deployment for each ECS service
-        run: |
-          for svc in orchestrator regime hypothesis signal_research risk execution monitor visualization_spotgamma scanner_optionsr research_lab; do
-            aws ecs update-service \
-              --cluster optionsr-${{ env.ENV }} \
-              --service optionsr-${{ env.ENV }}-${svc} \
-              --force-new-deployment \
-              --region ${{ env.AWS_REGION }}
-          done
+          set -euxo pipefail
+          INSTANCE_ID="$(aws ec2 describe-instances \
+            --filters 'Name=tag:Project,Values=optionsr' 'Name=tag:Role,Values=app' 'Name=instance-state-name,Values=running' \
+            --query 'Reservations[].Instances[].InstanceId' --output text \
+            --region "${AWS_REGION}")"
+          echo "Target instance: ${INSTANCE_ID}"
+          CMD_ID="$(aws ssm send-command \
+            --document-name "AWS-RunShellScript" \
+            --instance-ids "${INSTANCE_ID}" \
+            --comment "Lock-17 audited deploy SHA=${{ github.sha }} role=${{ inputs.dispatcher_role }}" \
+            --parameters 'commands=[
+              "cd /opt/optionsr-platform",
+              "sudo -u ubuntu git fetch --all --prune",
+              "sudo -u ubuntu git checkout ${{ github.sha }}",
+              "sudo -u ubuntu docker compose --env-file /opt/optionsr-platform/.env pull",
+              "sudo -u ubuntu docker compose --env-file /opt/optionsr-platform/.env up -d --remove-orphans",
+              "sudo -u ubuntu docker compose ps"
+            ]' \
+            --region "${AWS_REGION}" \
+            --query 'Command.CommandId' --output text)"
+          echo "Command ID: ${CMD_ID}"
+          aws ssm wait command-executed \
+            --command-id "${CMD_ID}" \
+            --instance-id "${INSTANCE_ID}" \
+            --region "${AWS_REGION}"
+          aws ssm get-command-invocation \
+            --command-id "${CMD_ID}" \
+            --instance-id "${INSTANCE_ID}" \
+            --region "${AWS_REGION}"

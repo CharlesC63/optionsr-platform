@@ -26,7 +26,10 @@ members = [
     "libs/optionsr_backtest",
     "libs/optionsr_ml",
     "libs/optionsr_safety",
+    "libs/optionsr_universe",
     "libs/optionsr_viz",
+    "libs/optionsr_agent",
+    "libs/optionsr_db",
     "agents/orchestrator",
     "agents/regime",
     "agents/hypothesis",
@@ -46,7 +49,10 @@ optionsr-bt = { workspace = true }
 optionsr-backtest = { workspace = true }
 optionsr-ml = { workspace = true }
 optionsr-safety = { workspace = true }
+optionsr-universe = { workspace = true }
 optionsr-viz = { workspace = true }
+optionsr-agent = { workspace = true }
+optionsr-db = { workspace = true }
 
 [tool.ruff]
 line-length = 100
@@ -83,7 +89,7 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 minversion = "8.0"
 addopts = "-ra -q --strict-markers --cov-report=term-missing --import-mode=importlib"
-testpaths = ["libs", "agents", "services"]
+testpaths = ["tests", "libs", "agents", "services"]
 asyncio_mode = "auto"
 
 [tool.coverage.run]
