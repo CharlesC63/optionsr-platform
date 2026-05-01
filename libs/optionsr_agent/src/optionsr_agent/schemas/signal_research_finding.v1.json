@@ -1,0 +1,133 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://optionsr.io/schemas/signal_research_finding.v1.json",
+  "title": "SignalResearchFinding",
+  "description": "Signal Research Agent emits a research finding after running a backtest + walk-forward harness against a candidate strategy. Consumed by Hypothesis (lifecycle bookkeeping), Monitor (decay context), and Orchestrator (allocation history). Lock 12 maps confidence_tier {tier_1..tier_4} to Kelly tiers {research, validated, proven, high_conviction}.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "trace_id",
+    "schema_version",
+    "emitted_at",
+    "finding_id",
+    "sleeve_id",
+    "strategy_id",
+    "regime_filter",
+    "lookback_days",
+    "n_trades",
+    "win_rate",
+    "avg_R",
+    "sharpe",
+    "max_dd",
+    "kelly_fraction",
+    "confidence_tier",
+    "recommended_status"
+  ],
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUID4 propagated from inbound regime_context / sleeve_research_request / signal_library_update message that triggered this research run."
+    },
+    "schema_version": {
+      "type": "integer",
+      "enum": [1]
+    },
+    "emitted_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 UTC timestamp at which the finding was emitted."
+    },
+    "finding_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUID4 unique identifier for this finding row. Used as primary key in signal_research_findings."
+    },
+    "sleeve_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Target sleeve, e.g. 'A','B3','D','MR','A2','I39','I78','0DTE','QB','M'."
+    },
+    "strategy_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Stable strategy identifier within the sleeve (e.g. 'A.ema_stack.v3', 'B3.ensemble.v1')."
+    },
+    "regime_filter": {
+      "type": "string",
+      "description": "Free-form regime tuple/string the strategy was conditioned on (e.g. 'trend|low_vol|negative_gex'). 'unconditional' means no regime filter."
+    },
+    "lookback_days": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Number of trailing trading days the harness analysed."
+    },
+    "n_trades": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of distinct trade events in the harness sample."
+    },
+    "win_rate": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "Empirical win rate over n_trades. Fraction in [0,1]."
+    },
+    "avg_R": {
+      "type": "number",
+      "description": "Average return-per-unit-risk (R-multiple) over the sample. May be negative."
+    },
+    "sharpe": {
+      "type": "number",
+      "description": "Annualised Sharpe ratio of the sample. May be negative."
+    },
+    "max_dd": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "Maximum drawdown as a positive fraction of equity (0.20 = -20%)."
+    },
+    "kelly_fraction": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "Implied full-Kelly fraction (NOT the sized tier). Scaled by Risk Agent at execution time."
+    },
+    "confidence_tier": {
+      "type": "string",
+      "enum": ["TIER_1", "TIER_2", "TIER_3", "TIER_4"],
+      "description": "Confidence tier per Lock 12. TIER_1=research/eighth-Kelly, TIER_2=validated/quarter-Kelly, TIER_3=proven/half-Kelly, TIER_4=high_conviction/three-quarter-Kelly. Full-Kelly is never authorised."
+    },
+    "recommended_status": {
+      "type": "string",
+      "enum": ["research", "paper_live", "live", "retire"],
+      "description": "Lead Quant-style recommendation flowing into Hypothesis/Risk for allocation review."
+    },
+    "harness_id": {
+      "type": ["string", "null"],
+      "description": "Identifier of the harness that produced this finding (e.g. 'walk_forward.v1', 'backtest.v1')."
+    },
+    "request_id": {
+      "type": ["string", "null"],
+      "description": "Optional originating sleeve_research_request.id this finding answers."
+    },
+    "hypothesis_id": {
+      "type": ["string", "null"],
+      "description": "Optional originating hypothesis_id (when the request came via Hypothesis Agent)."
+    },
+    "notes": {
+      "type": ["string", "null"],
+      "description": "Optional human-readable notes for audit trail."
+    },
+    "deflated_sharpe": {
+      "type": ["number", "null"],
+      "description": "Optional deflated Sharpe (PBO-aware) when available."
+    },
+    "pbo": {
+      "type": ["number", "null"],
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "Optional Probability of Backtest Overfitting (lower is better)."
+    }
+  }
+}

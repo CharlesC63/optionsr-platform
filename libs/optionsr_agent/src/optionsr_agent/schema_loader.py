@@ -78,7 +78,17 @@ class SchemaLoader:
             raw = json.loads(schema_file.read_text(encoding="utf-8"))
             validator_cls = jsonschema.validators.validator_for(raw)
             validator_cls.check_schema(raw)
-            self._registry[(msg_type, version)] = validator_cls(raw)
+            validator = validator_cls(raw)
+            self._registry[(msg_type, version)] = validator
+            # Wave-4 F-J-03 fix: when a schema's body declares
+            # ``schema_version.enum = [N, M, ...]``, also register the
+            # validator under each of those versions so callers can pass
+            # ``schema_version=M`` and have the audit ledger row's version
+            # column match the on-the-wire payload version.
+            sv_prop = (raw.get("properties", {}) or {}).get("schema_version", {})
+            for enum_value in sv_prop.get("enum", []) or []:
+                if isinstance(enum_value, int):
+                    self._registry.setdefault((msg_type, enum_value), validator)
 
     def known_schemas(self) -> list[tuple[str, int]]:
         """Return a sorted list of all registered (message_type, version) pairs.
