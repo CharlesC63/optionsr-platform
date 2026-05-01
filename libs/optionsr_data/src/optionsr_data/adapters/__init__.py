@@ -1,0 +1,7 @@
+"""Concrete adapter stubs. Implementations land in Phase 1."""
+
+from optionsr_data.adapters.ibkr_adapter import IBKRAdapter
+from optionsr_data.adapters.massive_adapter import MassiveAdapter
+from optionsr_data.adapters.uw_adapter import UnusualWhalesAdapter
+
+__all__ = ["IBKRAdapter", "MassiveAdapter", "UnusualWhalesAdapter"]
