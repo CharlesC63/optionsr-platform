@@ -164,6 +164,6 @@ class TestParityVsTOS:
         # Treat as a "match rate": 1.0 - max_rel_err clipped to [0, 1].
         match_rate = max(0.0, 1.0 - max_rel_err)
         request.node._parity_rate = match_rate
-        assert (
-            max_rel_err < 0.005
-        ), f"Quant Pivots TOS parity exceeded 0.5% relative error: {max_rel_err:.6f}"
+        assert max_rel_err < 0.005, (
+            f"Quant Pivots TOS parity exceeded 0.5% relative error: {max_rel_err:.6f}"
+        )
