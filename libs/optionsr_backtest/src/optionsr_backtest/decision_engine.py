@@ -105,19 +105,25 @@ class DecisionConfig:
             an ENTER. The 4-of-7 weighted equivalent ≈ 0.50; we keep
             0.50 as the floor.
         ensemble_agree_min: Minimum lookback-ensemble agree count
-            required (default 4 of 5 per 003_backtest_design §5.3).
+            required. Default 3 of 4 (75%) for the locked
+            [20, 60, 120, 252] trend set.
         require_stack_aligned: If True, also require the strict EMA
             stack to be aligned and rising. Default True.
         cooldown_bars: Number of bars after an exit before re-entry on
-            the same symbol. Phase-1 demo default = 78 (1 trading day);
-            the Sleeve-A doc spec is 5 trading days (390 bars), but at
-            5-minute granularity over a 30-day demo window 5 days of
-            cooldown collapses the engine to one trade. Charles confirms
-            the production value before live cutover.
-        time_barrier_bars: Default time barrier in bars. Phase-1 demo
-            default = 390 (5 trading days at 5m). The doc spec is 30
-            calendar days; we shorten for demo visibility.
-        upper_barrier_pct: Triple-barrier upper (+60% of debit default).
+            the same symbol. Production = 390 (5 trading days at 5m)
+            per spec §1.1.7. Demo override is set explicitly via the
+            CLI ``--demo`` flag.
+        time_barrier_bars: Time barrier in bars. Locked 2026-05-01 to
+            the spec §1.1.4 conditional rule:
+              - daily-stack setup: 30 calendar days = 30*78 = 2340 bars at 5m
+              - weekly-stack setup: 60 calendar days = 60*78 = 4680 bars at 5m
+            Default here is the daily-stack value; the engine reads
+            ``state.stack_timeframe`` to pick the right barrier when
+            available.
+        time_barrier_bars_weekly: Weekly-stack time barrier (default
+            4680 = 60 trading days at 5m).
+        upper_barrier_pct: Triple-barrier upper (+40% of debit default,
+            per spec §1.1.5).
         lower_barrier_pct: Triple-barrier lower (-50% of debit default).
         require_pullback_for_low_confluence: If confluence is in the
             low band (4-weighted-equivalent), require a pullback entry
@@ -127,11 +133,12 @@ class DecisionConfig:
     """
 
     confluence_threshold_enter: float = 0.50
-    ensemble_agree_min: int = 4
+    ensemble_agree_min: int = 3  # 3 of 4 = 75% on the locked [20,60,120,252] set
     require_stack_aligned: bool = True
-    cooldown_bars: int = 78
-    time_barrier_bars: int = 390
-    upper_barrier_pct: float = 0.60
+    cooldown_bars: int = 390  # 5 trading days at 5m, per spec §1.1.7
+    time_barrier_bars: int = 2340  # 30 trading days at 5m (daily-stack default)
+    time_barrier_bars_weekly: int = 4680  # 60 trading days at 5m (weekly-stack)
+    upper_barrier_pct: float = 0.40  # +40% of debit per spec §1.1.5
     lower_barrier_pct: float = 0.50
     require_pullback_for_low_confluence: bool = True
     confluence_low_threshold: float = 0.55

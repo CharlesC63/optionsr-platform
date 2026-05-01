@@ -27,7 +27,7 @@ uses as the entry trigger band, matching the existing JS mock.
 
 Per the docs in ``experiments/sleeve_a/003_backtest_design.md`` §5.1,
 Sleeve A also requires a multi-lookback EMA ensemble agree-count ≥ 4 on
-[10, 20, 60, 120, 252]. We compute that here and expose it as
+[20, 60, 120, 252]. We compute that here and expose it as
 ``ema_stack_aligned`` plus the individual EMA values.
 """
 
@@ -202,7 +202,9 @@ class SignalEngine:
 
         # 3) EMAs for the lookback ribbon. Use the canonical Sleeve A
         # ensemble lookback set.
-        ema_lookbacks = (10, 20, 60, 120, 252)
+        # Locked 2026-05-01: TS-momentum set per Moskowitz-Ooi-Pedersen (2012);
+        # see optionsr_bt.ensemble.MANDATORY_ENSEMBLES["trend"].
+        ema_lookbacks = (20, 60, 120, 252)
         emas = {n: df["close"].ewm(span=n, adjust=False).mean() for n in ema_lookbacks}
 
         # 4) Multi-lookback ensemble agree-count.
@@ -219,16 +221,17 @@ class SignalEngine:
         agree_count = agree_series.sum(axis=1).astype(int)
 
         # Strict EMA stack aligned & rising: 8 < 13 < 21 < 34 < 55 < 89,
-        # all rising. We approximate with the canonical lookback set:
-        # close > ema10 > ema20 > ema60 > ema120 > ema252 + ema10 rising.
+        # all rising. We approximate with the canonical lookback set
+        # (locked 2026-05-01): close > ema20 > ema60 > ema120 > ema252,
+        # plus ema20 rising. The 10-day was dropped from the trend
+        # ensemble per the Moskowitz-Ooi-Pedersen TS-momentum set.
         stack_ordered = (
-            (df["close"] > emas[10])
-            & (emas[10] > emas[20])
+            (df["close"] > emas[20])
             & (emas[20] > emas[60])
             & (emas[60] > emas[120])
             & (emas[120] > emas[252])
         )
-        stack_aligned = stack_ordered & (emas[10].diff() > 0)
+        stack_aligned = stack_ordered & (emas[20].diff() > 0)
 
         # 5) Confluence per bar.
         weights = self._weights
@@ -306,7 +309,10 @@ class SignalEngine:
                     indicators=inds,
                     confluence_score=score,
                     sleeves_qualified=sleeves_qualified,
-                    ema_10=float(emas[10].iloc[i]),
+                    # ema_10 retained for cockpit replay schema compatibility;
+                    # backfilled with ema_20 since the 10-day window is no
+                    # longer in the trend ensemble. v1.1: drop from schema.
+                    ema_10=float(emas[20].iloc[i]),
                     ema_20=float(emas[20].iloc[i]),
                     ema_60=float(emas[60].iloc[i]),
                     ema_120=float(emas[120].iloc[i]),

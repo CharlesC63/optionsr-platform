@@ -62,9 +62,26 @@ uw_filters:
 
 ensemble:
   class: trend
-  # Mandatory full set per optionsr_bt.ensemble.MANDATORY_ENSEMBLES
-  lookbacks: [10, 20, 60, 120, 252]
-  agreement_threshold: 0.6  # >= 60% of lookbacks must agree before fire
+  # Locked 2026-05-01: [20, 60, 120, 252] = 1m / 3m / 6m / 12m TS-momentum
+  # set per Moskowitz-Ooi-Pedersen (2012). 10-day dropped (noise at the
+  # 30+ day holding horizon).
+  lookbacks: [20, 60, 120, 252]
+  agreement_threshold: 0.75  # >= 75% (3 of 4) must agree before fire
+
+# B3 score (Phase-1 stub: legacy single-lookback B3-20).
+# v1.1 will replace this with the full b3_capitulation ensemble
+# [10, 20, 40, 60, 120] + 6-component z-sum + ablation harness.
+b3_score:
+  class: b3_score
+  lookbacks: [20]
+  components:
+    - trend_zscore
+    - persistence_count
+    - drawdown_depth
+    - volume_confirmation
+    - sector_breadth
+    - iv_regime_percentile
+  gate_threshold: 10.0  # legacy threshold; recalibrate during walk-forward
 
 sizing:
   kelly_tier: eighth  # locked for first 100 trades
@@ -84,4 +101,10 @@ structure:
 exit:
   profit_target_pct: 0.50  # close at 50% of max profit
   stop_loss_pct: 0.50      # cut at -50% of debit
-  time_stop_dte: 7
+  # Conditional time barrier per spec §1.1.4 — 30d for daily-stack setups,
+  # 60d for weekly-stack setups. The signal engine emits stack_timeframe
+  # in {"daily", "weekly"} and the decision engine reads this map.
+  time_stop_dte_by_timeframe:
+    daily: 30
+    weekly: 60
+  time_stop_dte: 30  # legacy fallback if timeframe not detected
