@@ -32,8 +32,8 @@ output "prometheus_url" {
 }
 
 output "vpc_id" {
-  description = "VPC ID."
-  value       = module.vpc.vpc_id
+  description = "VPC ID (default VPC per Lock 16 — no custom VPC module to avoid NAT gateway cost)."
+  value       = data.aws_vpc.default.id
 }
 
 output "s3_bucket_arns" {

@@ -122,10 +122,10 @@ chown -R 65534:65534 "${DATA_ROOT}/prometheus" || true
 log_ok "Data directories created."
 
 ###############################################################################
-# 3. docker-compose up (infrastructure services only)
+# 3. docker-compose up (full stack — Wave-5)
 ###############################################################################
 
-log "Step 3/9: Starting infrastructure Docker services..."
+log "Step 3/9: Starting Docker services..."
 
 cd "${REPO_DIR}"
 
@@ -136,18 +136,26 @@ POSTGRES_PASSWORD=$(aws secretsmanager get-secret-value \
   --region "${AWS_DEFAULT_REGION}" \
   --query SecretString \
   --output text 2>/dev/null || echo "optionsr-dev-only-not-for-production")
-
 export POSTGRES_PASSWORD
 
-# Pull infrastructure images (agents not started per Lock 13 outside-in deploy)
-log "Pulling images for postgres, redis, prometheus, grafana, jaeger..."
-docker compose pull postgres redis prometheus grafana jaeger 2>&1 | tail -20
+GF_SECURITY_ADMIN_PASSWORD=$(aws secretsmanager get-secret-value \
+  --secret-id "optionsr/grafana/admin_password" \
+  --region "${AWS_DEFAULT_REGION}" \
+  --query SecretString \
+  --output text 2>/dev/null || echo "optionsr-dev-only-not-for-production")
+export GF_SECURITY_ADMIN_PASSWORD
 
-# Start infrastructure services only. Agents are gated behind:
-#   1. Agent images being built and pushed to ECR (Wave 2-4 Quants)
-#   2. Lock 13 outside-in deploy order (Orchestrator + Monitor first)
-log "Starting: postgres redis prometheus grafana jaeger..."
-docker compose up -d postgres redis prometheus grafana jaeger
+# Wave-5: agent images now build from agents/*/Dockerfile, so the full stack
+# can come up in one shot. The compose file's depends_on chain enforces the
+# right order: postgres -> migrate -> agents.
+log "Pulling third-party images (postgres, redis, prometheus, grafana, jaeger, loki)..."
+docker compose pull postgres redis prometheus grafana jaeger loki 2>&1 | tail -20
+
+log "Building agent + migrate images from local source (this can take ~5 min on first boot)..."
+docker compose build --pull 2>&1 | tail -30
+
+log "Starting full stack: docker compose up -d..."
+docker compose up -d
 
 # Wait for postgres to be healthy (max 60s)
 log "Waiting for postgres healthcheck..."
@@ -160,13 +168,40 @@ for _ in $(seq 1 30); do
 done
 
 # Verify redis
-if docker compose exec -T redis redis-cli ping | grep -q PONG; then
+if docker compose exec -T redis redis-cli ping 2>/dev/null | grep -q PONG; then
   log_ok "Redis is ready."
 else
   log_err "Redis ping failed — check docker logs."
 fi
 
-log_ok "Infrastructure services started."
+# Wait for migrate one-shot to exit 0 (max 5 min)
+log "Waiting for alembic migrate to complete..."
+for _ in $(seq 1 30); do
+  status=$(docker inspect -f '{{.State.Status}}' optionsr-migrate 2>/dev/null || echo "missing")
+  exit_code=$(docker inspect -f '{{.State.ExitCode}}' optionsr-migrate 2>/dev/null || echo "")
+  if [[ "${status}" == "exited" && "${exit_code}" == "0" ]]; then
+    log_ok "Migrations applied (alembic upgrade head succeeded)."
+    break
+  fi
+  sleep 10
+done
+
+# Wave-5 smoke check: count healthy agents
+log "Checking agent health..."
+sleep 30  # give agents 30s to bind and emit first heartbeat
+HEALTHY=0
+for agent in orchestrator monitor regime hypothesis signal_research risk execution; do
+  hc=$(docker inspect -f '{{.State.Health.Status}}' "optionsr-${agent//_/-}" 2>/dev/null || echo "missing")
+  if [[ "${hc}" == "healthy" ]]; then
+    log_ok "  ${agent}: healthy"
+    HEALTHY=$((HEALTHY + 1))
+  else
+    log "  ${agent}: ${hc} (may still be in start_period)"
+  fi
+done
+log "Healthy agents: ${HEALTHY}/7"
+
+log_ok "Stack up."
 
 ###############################################################################
 # 4. Cron: pg_dump every 6h (Lock 16 backup strategy)
