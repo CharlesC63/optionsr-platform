@@ -537,8 +537,7 @@ class DecayDetector:
                     detector="page_hinkley",
                     severity="warning",
                     description=(
-                        f"Page-Hinkley gradual drift alarm: "
-                        f"PH={stat:.3f} > λ={self._ph_threshold}"
+                        f"Page-Hinkley gradual drift alarm: PH={stat:.3f} > λ={self._ph_threshold}"
                     ),
                     detector_value=f"{stat:.4f}",
                     detector_threshold=f"{self._ph_threshold:.4f}",

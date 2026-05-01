@@ -11,7 +11,6 @@ resolution-markers = [
 [manifest]
 members = [
     "optionsr-agent",
-    "optionsr-agent-execution",
     "optionsr-agent-hypothesis",
     "optionsr-agent-orchestrator",
     "optionsr-agent-regime",
@@ -22,6 +21,7 @@ members = [
     "optionsr-core",
     "optionsr-data",
     "optionsr-db",
+    "optionsr-execution",
     "optionsr-ml",
     "optionsr-monitor",
     "optionsr-platform",
@@ -933,44 +933,6 @@ requires-dist = [
 provides-extras = ["dev"]
 
 [[package]]
-name = "optionsr-agent-execution"
-version = "0.0.1"
-source = { editable = "agents/execution" }
-dependencies = [
-    { name = "fastapi" },
-    { name = "opentelemetry-api" },
-    { name = "opentelemetry-instrumentation-fastapi" },
-    { name = "opentelemetry-sdk" },
-    { name = "optionsr-core" },
-    { name = "optionsr-safety" },
-    { name = "structlog" },
-    { name = "uvicorn", extra = ["standard"] },
-]
-
-[package.optional-dependencies]
-dev = [
-    { name = "httpx" },
-    { name = "pytest" },
-    { name = "pytest-asyncio" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "fastapi", specifier = ">=0.115" },
-    { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27" },
-    { name = "opentelemetry-api", specifier = ">=1.27" },
-    { name = "opentelemetry-instrumentation-fastapi", specifier = ">=0.48b0" },
-    { name = "opentelemetry-sdk", specifier = ">=1.27" },
-    { name = "optionsr-core", editable = "libs/optionsr_core" },
-    { name = "optionsr-safety", editable = "libs/optionsr_safety" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
-    { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23" },
-    { name = "structlog", specifier = ">=24.1" },
-    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
-]
-provides-extras = ["dev"]
-
-[[package]]
 name = "optionsr-agent-hypothesis"
 version = "0.0.1"
 source = { editable = "agents/hypothesis" }
@@ -1097,37 +1059,53 @@ provides-extras = ["dev"]
 
 [[package]]
 name = "optionsr-agent-risk"
-version = "0.0.1"
+version = "0.1.0"
 source = { editable = "agents/risk" }
 dependencies = [
+    { name = "asyncpg" },
     { name = "fastapi" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-instrumentation-fastapi" },
     { name = "opentelemetry-sdk" },
-    { name = "optionsr-core" },
-    { name = "optionsr-safety" },
+    { name = "optionsr-agent" },
+    { name = "optionsr-db" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+    { name = "redis", extra = ["hiredis"] },
     { name = "structlog" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.optional-dependencies]
 dev = [
+    { name = "aiosqlite" },
+    { name = "fakeredis" },
+    { name = "freezegun" },
     { name = "httpx" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
+    { name = "pytest-cov" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "aiosqlite", marker = "extra == 'dev'", specifier = ">=0.20" },
+    { name = "asyncpg", specifier = ">=0.29" },
+    { name = "fakeredis", marker = "extra == 'dev'", specifier = ">=2.23" },
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "freezegun", marker = "extra == 'dev'", specifier = ">=1.5" },
     { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27" },
     { name = "opentelemetry-api", specifier = ">=1.27" },
     { name = "opentelemetry-instrumentation-fastapi", specifier = ">=0.48b0" },
     { name = "opentelemetry-sdk", specifier = ">=1.27" },
-    { name = "optionsr-core", editable = "libs/optionsr_core" },
-    { name = "optionsr-safety", editable = "libs/optionsr_safety" },
+    { name = "optionsr-agent", editable = "libs/optionsr_agent" },
+    { name = "optionsr-db", editable = "libs/optionsr_db" },
+    { name = "pydantic", specifier = ">=2.7" },
+    { name = "pydantic-settings", specifier = ">=2.3" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23" },
+    { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5.0" },
+    { name = "redis", extras = ["hiredis"], specifier = ">=5.0" },
     { name = "structlog", specifier = ">=24.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
@@ -1310,6 +1288,60 @@ requires-dist = [
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5.0" },
     { name = "sqlalchemy", specifier = ">=2.0" },
+]
+provides-extras = ["dev"]
+
+[[package]]
+name = "optionsr-execution"
+version = "0.1.0"
+source = { editable = "agents/execution" }
+dependencies = [
+    { name = "asyncpg" },
+    { name = "fastapi" },
+    { name = "opentelemetry-api" },
+    { name = "opentelemetry-instrumentation-fastapi" },
+    { name = "opentelemetry-sdk" },
+    { name = "optionsr-agent" },
+    { name = "optionsr-db" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+    { name = "redis", extra = ["hiredis"] },
+    { name = "structlog" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "aiosqlite" },
+    { name = "fakeredis" },
+    { name = "freezegun" },
+    { name = "httpx" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+    { name = "pytest-cov" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aiosqlite", marker = "extra == 'dev'", specifier = ">=0.20" },
+    { name = "asyncpg", specifier = ">=0.29" },
+    { name = "fakeredis", marker = "extra == 'dev'", specifier = ">=2.23" },
+    { name = "fastapi", specifier = ">=0.115" },
+    { name = "freezegun", marker = "extra == 'dev'", specifier = ">=1.5" },
+    { name = "httpx", marker = "extra == 'dev'", specifier = ">=0.27" },
+    { name = "opentelemetry-api", specifier = ">=1.27" },
+    { name = "opentelemetry-instrumentation-fastapi", specifier = ">=0.48b0" },
+    { name = "opentelemetry-sdk", specifier = ">=1.27" },
+    { name = "optionsr-agent", editable = "libs/optionsr_agent" },
+    { name = "optionsr-db", editable = "libs/optionsr_db" },
+    { name = "pydantic", specifier = ">=2.7" },
+    { name = "pydantic-settings", specifier = ">=2.3" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
+    { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23" },
+    { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5.0" },
+    { name = "redis", extras = ["hiredis"], specifier = ">=5.0" },
+    { name = "structlog", specifier = ">=24.1" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
 provides-extras = ["dev"]
 

@@ -428,9 +428,9 @@ def test_schema_loader_knows_all_21(schema_loader):
     known = schema_loader.known_schemas()
     known_types = {msg_type for msg_type, _ in known}
     for schema_name in ALL_SCHEMAS:
-        assert schema_name in known_types, (
-            f"Schema '{schema_name}' not found in SchemaLoader. " f"Known: {sorted(known_types)}"
-        )
+        assert (
+            schema_name in known_types
+        ), f"Schema '{schema_name}' not found in SchemaLoader. Known: {sorted(known_types)}"
     assert len(known) == 21, f"Expected 21 schemas in loader, got {len(known)}: {known}"
 
 

@@ -197,7 +197,7 @@ class UniverseBuilder:
             kept = qualifying[: cap.max_members]
             for c in qualifying[cap.max_members :]:
                 rejected[c.ticker] = (
-                    f"ranking: below cap of {cap.max_members} " f"(rank by options_adv_60d desc)"
+                    f"ranking: below cap of {cap.max_members} (rank by options_adv_60d desc)"
                 )
             qualifying = kept
 

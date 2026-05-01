@@ -287,7 +287,7 @@ def upgrade() -> None:
             ("monitor_reconciliation_reports", "circuit_breakers_active"),
         ]:
             op.execute(
-                f"ALTER TABLE {table} ALTER COLUMN {col} " f"SET DATA TYPE JSONB USING {col}::jsonb"
+                f"ALTER TABLE {table} ALTER COLUMN {col} SET DATA TYPE JSONB USING {col}::jsonb"
             )
 
 

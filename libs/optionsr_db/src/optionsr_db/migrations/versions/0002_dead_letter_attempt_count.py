@@ -64,7 +64,7 @@ def upgrade() -> None:
             ("no_trade_ledger", "candidate_data"),
         ]:
             op.execute(
-                f"ALTER TABLE {table} ALTER COLUMN {col} " f"SET DATA TYPE JSONB USING {col}::jsonb"
+                f"ALTER TABLE {table} ALTER COLUMN {col} SET DATA TYPE JSONB USING {col}::jsonb"
             )
         # GIN indexes for jsonb columns we'll query with operators
         op.execute(
@@ -133,7 +133,7 @@ def downgrade() -> None:
             ("agent_outbox", "payload"),
         ]:
             op.execute(
-                f"ALTER TABLE {table} ALTER COLUMN {col} " f"SET DATA TYPE JSON USING {col}::json"
+                f"ALTER TABLE {table} ALTER COLUMN {col} SET DATA TYPE JSON USING {col}::json"
             )
 
     # agent_dead_letter

@@ -34,7 +34,8 @@
     },
     "schema_version": {
       "type": "integer",
-      "const": 1
+      "enum": [1, 2],
+      "description": "v2 (Wave-3 F-G-01) adds optional `expected_mid` for slippage measurement at submission. v1 remains valid for backward compat."
     },
     "emitted_at": {
       "type": "string",
@@ -159,6 +160,11 @@
     "gates_summary": {
       "type": ["object", "null"],
       "description": "Optional summary of which gates were checked and their values"
+    },
+    "expected_mid": {
+      "type": ["string", "null"],
+      "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+      "description": "v2: Risk-observed combo midpoint at approval time, decimal string. Execution stamps slippage against this rather than `limit_price` so the metric reflects true mid-vs-fill rather than aggressiveness of the limit."
     }
   }
 }

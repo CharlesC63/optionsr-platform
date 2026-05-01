@@ -455,3 +455,146 @@ def test_migration_0004_module_importable():
     assert hasattr(mod, "downgrade")
     assert mod.revision == "0004"
     assert mod.down_revision == "0003"
+
+
+# ---------------------------------------------------------------------------
+# Wave-3 / Quant-F: migration 0005_risk_state tests
+# ---------------------------------------------------------------------------
+
+
+def test_migration_0005_upgrade_runs(alembic_cfg):
+    """upgrade() through migration 0005 completes without exception."""
+    command.upgrade(alembic_cfg, "head")
+
+
+def test_migration_0005_downgrade_runs(alembic_cfg):
+    """downgrade() from migration 0005 completes without exception."""
+    command.upgrade(alembic_cfg, "head")
+    command.downgrade(alembic_cfg, "base")
+
+
+def test_migration_0005_round_trip(alembic_cfg):
+    """upgrade → downgrade → upgrade is idempotent through 0005."""
+    command.upgrade(alembic_cfg, "head")
+    command.downgrade(alembic_cfg, "base")
+    command.upgrade(alembic_cfg, "head")
+
+
+def test_risk_tables_exist_after_0005(alembic_cfg, tmp_path):
+    """All three Risk Agent state tables exist after upgrade to head."""
+    command.upgrade(alembic_cfg, "head")
+
+    engine = create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+    inspector = inspect(engine)
+    tables = set(inspector.get_table_names())
+
+    expected = {
+        "risk_portfolio_state",
+        "risk_no_trade_ledger",
+        "risk_decisions",
+    }
+    assert expected.issubset(tables), f"Missing tables: {expected - tables}"
+
+
+def test_risk_portfolio_state_columns(alembic_cfg, tmp_path):
+    """risk_portfolio_state has required columns."""
+    command.upgrade(alembic_cfg, "head")
+
+    engine = create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+    inspector = inspect(engine)
+    col_names = {col["name"] for col in inspector.get_columns("risk_portfolio_state")}
+
+    required = {
+        "trade_id",
+        "signal_id",
+        "sleeve_id",
+        "underlying",
+        "contracts",
+        "cost_basis",
+        "delta",
+        "vega",
+        "status",
+        "opened_at",
+        "last_event_at",
+    }
+    assert required.issubset(col_names), f"Missing: {required - col_names}"
+
+
+def test_risk_no_trade_ledger_columns(alembic_cfg, tmp_path):
+    """risk_no_trade_ledger has required columns including UNIQUE (trace_id,signal_id)."""
+    command.upgrade(alembic_cfg, "head")
+
+    engine = create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+    inspector = inspect(engine)
+    col_names = {col["name"] for col in inspector.get_columns("risk_no_trade_ledger")}
+
+    required = {
+        "no_trade_id",
+        "trace_id",
+        "signal_id",
+        "sleeve_id",
+        "underlying",
+        "gate_failed",
+        "internal_reason",
+        "rejection_reason",
+        "candidate_data",
+        "rejected_at",
+        "created_at",
+    }
+    assert required.issubset(col_names), f"Missing: {required - col_names}"
+
+    # UNIQUE constraint on (trace_id, signal_id) — required for ON CONFLICT replay
+    uniques = inspector.get_unique_constraints("risk_no_trade_ledger")
+    constrained_pairs = {tuple(sorted(u["column_names"])) for u in uniques}
+    assert (
+        "signal_id",
+        "trace_id",
+    ) in constrained_pairs, f"Missing UNIQUE on (trace_id, signal_id); got {constrained_pairs}"
+
+
+def test_risk_decisions_columns(alembic_cfg, tmp_path):
+    """risk_decisions has required columns including UNIQUE (trace_id,decision_id)."""
+    command.upgrade(alembic_cfg, "head")
+
+    engine = create_engine(f"sqlite:///{tmp_path}/test_optionsr.db", echo=False)
+    inspector = inspect(engine)
+    col_names = {col["name"] for col in inspector.get_columns("risk_decisions")}
+
+    required = {
+        "decision_id",
+        "trace_id",
+        "signal_id",
+        "sleeve_id",
+        "underlying",
+        "decision",
+        "payload",
+        "decided_at",
+        "created_at",
+    }
+    assert required.issubset(col_names), f"Missing: {required - col_names}"
+
+    uniques = inspector.get_unique_constraints("risk_decisions")
+    constrained_pairs = {tuple(sorted(u["column_names"])) for u in uniques}
+    assert (
+        "decision_id",
+        "trace_id",
+    ) in constrained_pairs, f"Missing UNIQUE on (trace_id, decision_id); got {constrained_pairs}"
+
+
+def test_migration_0005_module_importable():
+    """Migration 0005 is importable as a Python module."""
+    import importlib.util
+    import pathlib
+
+    versions_dir = (
+        pathlib.Path(__file__).parent.parent / "src" / "optionsr_db" / "migrations" / "versions"
+    )
+    migration_file = versions_dir / "0005_risk_state.py"
+    spec = importlib.util.spec_from_file_location("migration_0005", migration_file)
+    assert spec is not None
+    mod = importlib.util.module_from_spec(spec)  # type: ignore[arg-type]
+    spec.loader.exec_module(mod)  # type: ignore[union-attr]
+    assert hasattr(mod, "upgrade")
+    assert hasattr(mod, "downgrade")
+    assert mod.revision == "0005"
+    assert mod.down_revision == "0004"

@@ -346,8 +346,7 @@ class AllocationEngine:
         sharpe = sleeve.sharpe_rolling_63d
         if sharpe is None or sharpe < min_sharpe:
             return current_tier, (
-                f"upgrade to {next_tier} requires rolling 63d Sharpe >= {min_sharpe}; "
-                f"have {sharpe}"
+                f"upgrade to {next_tier} requires rolling 63d Sharpe >= {min_sharpe}; have {sharpe}"
             )
 
         logger.info(
