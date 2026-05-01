@@ -1,0 +1,109 @@
+name: Deploy dev
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths:
+      - "infra/**"
+      - "agents/**"
+      - "services/**"
+      - "libs/**"
+      - ".github/workflows/deploy-dev.yml"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  TF_VERSION: 1.9.5
+  ECR_REGISTRY: ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-east-1.amazonaws.com
+  ENV: dev
+
+jobs:
+  terraform-apply:
+    name: terraform apply (dev)
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: terraform init
+        working-directory: infra/environments/dev
+        run: terraform init
+      - name: terraform plan
+        working-directory: infra/environments/dev
+        run: terraform plan -out=tfplan
+      - name: terraform apply
+        working-directory: infra/environments/dev
+        run: terraform apply -auto-approve tfplan
+
+  build-and-push-images:
+    name: Build and push agent and service images
+    runs-on: ubuntu-latest
+    needs: terraform-apply
+    strategy:
+      matrix:
+        component:
+          - { kind: agent,   name: orchestrator }
+          - { kind: agent,   name: regime }
+          - { kind: agent,   name: hypothesis }
+          - { kind: agent,   name: signal_research }
+          - { kind: agent,   name: risk }
+          - { kind: agent,   name: execution }
+          - { kind: agent,   name: monitor }
+          - { kind: service, name: visualization_spotgamma }
+          - { kind: service, name: scanner_optionsr }
+          - { kind: service, name: research_lab }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Login to ECR
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build image
+        run: |
+          docker build \
+            -t ${{ env.ECR_REGISTRY }}/optionsr-${{ matrix.component.kind }}-${{ matrix.component.name }}:${{ github.sha }} \
+            -t ${{ env.ECR_REGISTRY }}/optionsr-${{ matrix.component.kind }}-${{ matrix.component.name }}:dev-latest \
+            -f ${{ matrix.component.kind }}s/${{ matrix.component.name }}/Dockerfile .
+      - name: Push image
+        run: |
+          docker push ${{ env.ECR_REGISTRY }}/optionsr-${{ matrix.component.kind }}-${{ matrix.component.name }}:${{ github.sha }}
+          docker push ${{ env.ECR_REGISTRY }}/optionsr-${{ matrix.component.kind }}-${{ matrix.component.name }}:dev-latest
+
+  ecs-deploy:
+    name: Force new ECS deployment
+    runs-on: ubuntu-latest
+    needs: build-and-push-images
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Force new deployment for each ECS service
+        run: |
+          for svc in orchestrator regime hypothesis signal_research risk execution monitor visualization_spotgamma scanner_optionsr research_lab; do
+            aws ecs update-service \
+              --cluster optionsr-${{ env.ENV }} \
+              --service optionsr-${{ env.ENV }}-${svc} \
+              --force-new-deployment \
+              --region ${{ env.AWS_REGION }}
+          done
