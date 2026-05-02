@@ -1,0 +1,79 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://optionsr.io/schemas/circuit_breaker_set.v1.json",
+  "title": "CircuitBreakerSet",
+  "description": "Orchestrator broadcasts a circuit breaker state change. All agents must react immediately. Also written to Redis circuit:status (TTL 120s) and circuit_breaker_state Postgres table.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "trace_id",
+    "schema_version",
+    "emitted_at",
+    "scope",
+    "status",
+    "action",
+    "triggered_by",
+    "triggered_at"
+  ],
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUID4 trace identifier"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "emitted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "global",
+        "orchestrator",
+        "regime",
+        "hypothesis",
+        "signal_research",
+        "risk",
+        "execution",
+        "monitor"
+      ],
+      "description": "Scope of the circuit breaker. 'global' halts all agents. Agent-scoped pause only affects that agent's upstream publishers."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["open", "closed", "half_open"],
+      "description": "open=trading halted, closed=normal, half_open=limited mode"
+    },
+    "action": {
+      "type": "string",
+      "enum": ["pause", "halt", "resume", "none"],
+      "description": "pause=stop new messages to this agent, halt=stop all trading globally, resume=return to normal"
+    },
+    "triggered_by": {
+      "type": "string",
+      "description": "Agent slug or 'charles' that triggered this change"
+    },
+    "triggered_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the triggering condition was detected (may differ from emitted_at)"
+    },
+    "reason": {
+      "type": "string",
+      "description": "Human-readable reason for the circuit breaker change"
+    },
+    "auto_reset_at": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "When the breaker will auto-reset to closed. null = manual reset required."
+    },
+    "backpressure_pending_count": {
+      "type": "integer",
+      "description": "If triggered by backpressure, the pending message count that caused it"
+    }
+  }
+}

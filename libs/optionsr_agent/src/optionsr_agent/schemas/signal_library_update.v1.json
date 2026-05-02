@@ -1,0 +1,81 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://optionsr.io/schemas/signal_library_update.v1.json",
+  "title": "SignalLibraryUpdate",
+  "description": "Signal Research notifies all downstream agents of a change to signal_library status. Consumers (Risk, Monitor, Hypothesis) must update their local view of the signal's active state.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "trace_id",
+    "schema_version",
+    "emitted_at",
+    "signal_id",
+    "sleeve_id",
+    "previous_status",
+    "new_status",
+    "reason"
+  ],
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "schema_version": {
+      "type": "integer",
+      "enum": [1, 2]
+    },
+    "emitted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "signal_id": {
+      "type": "string",
+      "description": "Signal ID from signal_library"
+    },
+    "sleeve_id": {
+      "type": "string"
+    },
+    "previous_status": {
+      "type": "string",
+      "enum": ["candidate", "validated", "live", "deprecated", "cemetery", "research", "paused", "hypothesis_retracted"]
+    },
+    "new_status": {
+      "type": "string",
+      "enum": ["candidate", "validated", "live", "deprecated", "cemetery", "research", "paused", "hypothesis_retracted"]
+    },
+    "reason": {
+      "type": "string",
+      "description": "Why the status changed"
+    },
+    "hypothesis_id": {
+      "type": ["string", "null"],
+      "description": "Originating hypothesis if applicable"
+    },
+    "validation_gates_summary": {
+      "type": ["object", "null"],
+      "description": "Summary of gate results if this is a promotion to 'validated' or 'live'"
+    },
+    "kelly_tier": {
+      "type": ["string", "null"],
+      "enum": ["research", "validated", "proven", "high_conviction", null],
+      "description": "Kelly tier assigned with this status update"
+    },
+    "effective_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Date from which the new status takes effect"
+    },
+    "ev_per_dollar": {
+      "type": ["number", "null"],
+      "description": "Expected value per dollar deployed (v2+)"
+    },
+    "n_live_trades": {
+      "type": ["number", "null"],
+      "description": "Number of live trades executed to date (v2+)"
+    },
+    "sharpe_rolling_63d": {
+      "type": ["number", "null"],
+      "description": "Rolling 63-day realized Sharpe ratio (v2+)"
+    }
+  }
+}
