@@ -69,3 +69,57 @@ edits to old ones. Read this in full at the start of every session.
 - `uv run mypy libs/optionsr_compute libs/optionsr_data` -> no issues
 - `terraform fmt` + `terraform validate` on `infra/environments/dev/` -> pass
 - Local smoke sweep with 4 jobs returned a populated DataFrame and an evaluated `GateResult`
+
+---
+
+### 2026-05-02 (sleeve MR research — fail-closed verdict)
+- File: `optionsr_logs/sleeve_mr_research_2026-05-02.md`
+- Branch: `feat/sleeve-mr-research` (off `feat/modal-compute-infra` / PR #3)
+- Verdict: HOLD ON LOCK. Real-kernel re-sweep required post-Wave-G.
+
+**What was built**
+
+- `libs/optionsr_compute/src/optionsr_compute/sleeves/sleeve_mr.py` — research scanner with §3.6 viability filter, range-bound universe builder (inverted-ADX rank, ADX ≤ 25 cap), §3.6 gate carve-out (max DD 15%, Sharpe 1.0, hit-rate 45%, PF 1.4, min trades 150), 2.0% notional cap, theta+slippage haircut, 8-gate promotion check.
+- `libs/optionsr_compute/tests/test_sleeve_mr.py` — 48 tests, **100% line + branch coverage**. Pins viability filter (15 cases), universe builder (default static, ADX cap, optionable / corp-action exclusion, collapse-raise), EV (positive + 4 rejection branches), PromotionDecision serialization (3 branches), check_promotion (empty df, missing column, fail-closed, non-JSON params, loose-threshold pass, failing-gate summary, tie-break-by-Sharpe).
+- `libs/optionsr_compute/scripts/run_sleeve_mr_research.py` — local sweep driver that emits parquet + manifest under the configured output directory.
+- `libs/optionsr_compute/src/optionsr_compute/sleeves/__init__.py` — sleeve subpackage marker.
+
+**C1.1 → C1.10 pipeline**
+
+1. Universe: 32 range-bound names (top-32 inverted-ADX), ADX ≤ 25.
+2. Param grid: 256 viable rows post §3.6 prune (10,368 → 256).
+3. Walk-forward: 5 folds 2021-2025 (annual slicing).
+4. Modal sweep: **40,960 jobs** (256 × 32 × 5), under 50K cap, $50 budget OK at ~$33 projected at $0.0008/job.
+5. 8-gate filter: **0 / 256 passed**. Top failing gates: max_drawdown=256, param_robustness=256, regime_stability=256.
+6. EV: long-premium net of 18-bps theta + 8-bps slippage; sized by Quarter-Kelly downstream (2.0% notional cap enforced at construction).
+7. Quarter-Kelly: applied by Risk Agent post-gate.
+8. Paper promotion: **BLOCKED** on synthetic kernel. Fail-closed default.
+9. Report: `optionsr_logs/sleeve_mr_research_2026-05-02.md`.
+10. PR: `feat/sleeve-mr-research` against `main`.
+
+**Distinction from B1 / B3**
+
+The sleeve explicitly REJECTS trending tape — this is the structural separation from B1 (dip-buy uptrend) and B3 (capitulation). Universe-level: ADX > 25 names cannot enter the sweep universe. Per-row level: `adx_max` parameter caps at 25; viability filter prunes any row that loosens it. Inverse universe ranking: `build_universe` sorts ascending on ADX (most range-bound first).
+
+**Constants locked at sweep time (DO NOT retune on synthetic)**
+
+- `SLEEVE_MR_MAX_DD_CEILING = 0.15`
+- `SLEEVE_MR_HIT_RATE_FLOOR = 0.45`
+- `SLEEVE_MR_PROFIT_FACTOR_FLOOR = 1.4`
+- `SLEEVE_MR_SHARPE_FLOOR = 1.0`
+- `SLEEVE_MR_MIN_TRADES = 150`
+- `NOTIONAL_RISK_CAP = 0.02`
+- `THETA_HAIRCUT_BPS = 18.0`
+- `SLIPPAGE_BPS = 8.0`
+- `MAX_UNIVERSE_ADX = 25.0`
+- Param dimensions: 4 strategies × 2 RSI periods × 3 RSI thresholds × 2 Z-windows × 2 Z-thresholds × 2 ADX max gates × 3 IV-rank bands × 2 DTEs × 2 deltas × 3 exits.
+
+Any retune is a Lock-revision event requiring Charles sign-off and a dated MASTER_LOG entry.
+
+**S3 artifact prefix (cloud re-sweep target)**
+
+`s3://optionsr-research-artifacts/MR/2026-05-02/`
+
+**Verdict**
+
+HOLD ON LOCK. Real-kernel re-sweep required post-Wave-G. Constants locked. Pipeline ran end-to-end against Modal substrate; only the kernel remains to be replaced.
