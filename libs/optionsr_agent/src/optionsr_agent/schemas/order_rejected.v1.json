@@ -1,0 +1,78 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://optionsr.io/schemas/order_rejected.v1.json",
+  "title": "OrderRejected",
+  "description": "Execution Agent reports that the broker (IBKR) rejected the order. This is distinct from Risk Agent rejection (TradeRejection). Triggers trade_ledger update (rejected_at). Risk must log and potentially flag the signal.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "trace_id",
+    "schema_version",
+    "emitted_at",
+    "trade_id",
+    "signal_id",
+    "underlying",
+    "broker_order_id",
+    "ibkr_error_code",
+    "ibkr_error_msg",
+    "rejected_at"
+  ],
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "emitted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trade_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "signal_id": {
+      "type": "string"
+    },
+    "underlying": {
+      "type": "string"
+    },
+    "broker_order_id": {
+      "type": "string"
+    },
+    "ibkr_error_code": {
+      "type": "integer",
+      "description": "IBKR error code from errorEvent callback"
+    },
+    "ibkr_error_msg": {
+      "type": "string",
+      "description": "IBKR error message"
+    },
+    "rejection_category": {
+      "type": ["string", "null"],
+      "enum": [
+        "insufficient_margin",
+        "market_closed",
+        "contract_not_found",
+        "price_out_of_range",
+        "duplicate_order",
+        "connection_lost",
+        "other",
+        null
+      ],
+      "description": "Categorized rejection reason derived from IBKR error code"
+    },
+    "rejected_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "submitted_price": {
+      "type": ["string", "null"],
+      "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+      "description": "The limit price that was submitted"
+    }
+  }
+}
