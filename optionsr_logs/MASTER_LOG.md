@@ -69,3 +69,57 @@ edits to old ones. Read this in full at the start of every session.
 - `uv run mypy libs/optionsr_compute libs/optionsr_data` -> no issues
 - `terraform fmt` + `terraform validate` on `infra/environments/dev/` -> pass
 - Local smoke sweep with 4 jobs returned a populated DataFrame and an evaluated `GateResult`
+
+---
+
+## 2026-05-02 — Sleeve QB (Quality Breakout Long) walk-forward research
+
+**Branch:** `feat/sleeve-qb-research` (off `feat/modal-compute-infra`)
+**Sweep id:** `qb-research-20260502T075324Z`
+**Pipeline:** Master Roadmap v3 §C1.1 → §C1.10 (full)
+**Verdict:** **FAIL-CLOSED** — 0 / 230 param rows clear all eight gates; promotion BLOCKED. Correct outcome on the synthetic kernel.
+
+### Sweep configuration
+
+- Universe: 30 quality-filtered large-cap optionable equities (moderate-tier screen on FCF margin, net-debt / EBITDA, ROIC, EPS-growth stability)
+- Param grid: 230 viable rows (post §2.7 viability filter, 10-axis Cartesian incl. quality-tier axis)
+- Walk-forward folds: 5 rolling windows 2021-01 → 2025-10
+- Total jobs: 34,500 (under the locked 50K Modal cap)
+- Wall time: 4.51 s on the synthetic kernel
+- Cost budget: 40 USD ceiling; in-process fallback consumed 0 USD
+- Top failing gates: `param_robustness` (230 / 230), `max_drawdown` (229 / 230) — both structural artefacts of the synthetic substrate
+
+### Locked constants (frozen for post-Wave-G real-kernel re-sweep)
+
+```
+SLEEVE_QB_HIT_RATE_FLOOR        = 0.45
+SLEEVE_QB_PROFIT_FACTOR_FLOOR   = 1.40
+SLEEVE_QB_SHARPE_FLOOR          = 1.00
+SLEEVE_QB_MAX_DD_CEILING        = 0.15
+SLEEVE_QB_MIN_TRADES            = 150
+SLEEVE_QB_T_STAT_FLOOR          = 2.00
+SLEEVE_QB_OOS_IS_RATIO_FLOOR    = 0.70
+QUARTER_KELLY_NOTIONAL_CAP      = 0.020
+PER_NAME_HARD_CAP_USD           = 300.0
+DEFAULT_BID_ASK_HALF_SPREAD_BPS = 35.0
+DEFAULT_COMMISSION_PER_CONTRACT_USD = 0.65
+TARGET_GRID_SIZE                = 230
+DEFAULT_UNIVERSE_SIZE           = 30
+
+QUALITY_FCF_MARGIN_FLOORS           = {strict: 0.18, moderate: 0.12, lenient: 0.06}
+QUALITY_NET_DEBT_TO_EBITDA_CEILINGS = {strict: 1.0,  moderate: 2.0,  lenient: 3.5}
+QUALITY_ROIC_FLOORS                 = {strict: 0.18, moderate: 0.12, lenient: 0.08}
+QUALITY_EPS_STABILITY_CEILINGS      = {strict: 0.20, moderate: 0.35, lenient: 0.60}
+```
+
+### Files added
+
+- `libs/optionsr_compute/src/optionsr_compute/sleeves/__init__.py`
+- `libs/optionsr_compute/src/optionsr_compute/sleeves/sleeve_qb.py` (189 stmts, 100 % line + branch coverage, ruff + mypy clean)
+- `libs/optionsr_compute/scripts/run_sleeve_qb_research.py` (walk-forward driver wired to `optionsr_compute.modal_runner`)
+- `libs/optionsr_compute/tests/test_sleeve_qb.py` (45 tests)
+- `optionsr_logs/sleeve_qb_research_2026-05-02.md` (research report)
+
+### Action carried forward
+
+Post-Wave-G real-kernel re-sweep required. Do NOT modify the locked constants. Driver supports `--use-modal` and `--upload-s3` (mirror to `s3://optionsr-research-artifacts/QB/2026-05-02/`) once the bucket is `terraform apply`-ed and Modal credentials are wired. QB vs B4 real-kernel comparison is the headline measurement: does the fundamental quality filter materially lift OOS / IS robustness on the same fold layout?
