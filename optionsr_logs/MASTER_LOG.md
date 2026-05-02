@@ -69,3 +69,52 @@ edits to old ones. Read this in full at the start of every session.
 - `uv run mypy libs/optionsr_compute libs/optionsr_data` -> no issues
 - `terraform fmt` + `terraform validate` on `infra/environments/dev/` -> pass
 - Local smoke sweep with 4 jobs returned a populated DataFrame and an evaluated `GateResult`
+
+---
+
+## 2026-05-02 — Sleeve B4 (Breakout-Continuation Long) walk-forward research
+
+**Branch:** `feat/sleeve-b4-research` (off `feat/modal-compute-infra`)
+**Sweep id:** `b4-research-20260502T073213Z`
+**Pipeline:** Master Roadmap v3 §C1.1 → §C1.10 (full)
+**Verdict:** **FAIL-CLOSED** — 0 / 250 param rows clear all eight gates; promotion BLOCKED. Correct outcome on the synthetic kernel.
+
+### Sweep configuration
+
+- Universe: 30 breakout-history names (3 broad ETFs + 1 large-cap ETF + 4 sector ETFs + 22 mega-cap equities)
+- Param grid: 250 viable rows (post §2.7 viability filter, strided to target)
+- Walk-forward folds: 5 rolling windows 2021-01 → 2025-10
+- Total jobs: 37,500 (under the locked 50K Modal cap)
+- Wall time: 4.89 s on the synthetic kernel
+- Cost budget: 40 USD ceiling; in-process fallback consumed 0 USD
+- Top failing gates: `max_drawdown` (250 / 250), `param_robustness` (250 / 250) — both structural artefacts of the synthetic substrate
+
+### Locked constants (frozen for post-Wave-G real-kernel re-sweep)
+
+```
+SLEEVE_B4_HIT_RATE_FLOOR        = 0.45
+SLEEVE_B4_PROFIT_FACTOR_FLOOR   = 1.40
+SLEEVE_B4_SHARPE_FLOOR          = 1.00
+SLEEVE_B4_MAX_DD_CEILING        = 0.15
+SLEEVE_B4_MIN_TRADES            = 150
+SLEEVE_B4_T_STAT_FLOOR          = 2.00
+SLEEVE_B4_OOS_IS_RATIO_FLOOR    = 0.70
+QUARTER_KELLY_NOTIONAL_CAP      = 0.020
+PER_NAME_HARD_CAP_USD           = 300.0
+DEFAULT_BID_ASK_HALF_SPREAD_BPS = 35.0
+DEFAULT_COMMISSION_PER_CONTRACT_USD = 0.65
+TARGET_GRID_SIZE                = 250
+DEFAULT_UNIVERSE_SIZE           = 30
+```
+
+### Files added
+
+- `libs/optionsr_compute/src/optionsr_compute/sleeves/__init__.py`
+- `libs/optionsr_compute/src/optionsr_compute/sleeves/sleeve_b4.py` (174 stmts, 100 % line + branch coverage, ruff + mypy clean)
+- `libs/optionsr_compute/scripts/run_sleeve_b4_research.py` (walk-forward driver wired to `optionsr_compute.modal_runner`)
+- `libs/optionsr_compute/tests/test_sleeve_b4.py` (33 tests)
+- `optionsr_logs/sleeve_b4_research_2026-05-02.md` (research report)
+
+### Action carried forward
+
+Post-Wave-G real-kernel re-sweep required. Do NOT modify the locked constants. Driver supports `--use-modal` and `--upload-s3` (mirror to `s3://optionsr-research-artifacts/B4/2026-05-02/`) once the bucket is `terraform apply`-ed and Modal credentials are wired.
