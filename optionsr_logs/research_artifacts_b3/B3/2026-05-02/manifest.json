@@ -1,0 +1,272 @@
+{
+  "sweep_id": "sweep-pending",
+  "thresholds": {
+    "hit_rate_floor": 0.55,
+    "profit_factor_floor": 1.5,
+    "sharpe_floor": 1.2,
+    "max_dd_ceiling": 0.12,
+    "min_trades": 100
+  },
+  "n_grid_entries": 20,
+  "n_universe": 33,
+  "n_folds": 5,
+  "n_jobs": 3300,
+  "locked_config": {
+    "params": {
+      "capitulation": "down_3pct_1d",
+      "dte": 30,
+      "ensemble_threshold": 12.0,
+      "profit_target_pct": 100,
+      "stop_pct": -50,
+      "strategy": "long_call_atm",
+      "time_stop_dte": 15
+    },
+    "is_locked": true,
+    "n_trades": 24233,
+    "mean_sharpe": 0.7437006648954704,
+    "mean_hit_rate": 0.5195380042850619,
+    "mean_max_dd": 0.12953770131162423,
+    "mean_pnl_per_fold": 2.7955019277033495,
+    "fold_pnls": [
+      1.7975493818925345,
+      2.125145640381331,
+      2.3078039501419063,
+      2.7768008755606104,
+      4.9702097905403635
+    ],
+    "gate_passed": false,
+    "failing_gates": [
+      "max_drawdown",
+      "param_robustness",
+      "regime_stability"
+    ],
+    "gate_summary": {
+      "hit_rate": 0.703030303030303,
+      "profit_factor": 4.741692773807684,
+      "sharpe": 9.104168232252183,
+      "max_drawdown": 0.312315329540203,
+      "n_trades": 165.0,
+      "param_robustness_pass_count": 0.0,
+      "walk_forward_fold_pass_count": 5.0,
+      "min_regime_sharpe": NaN
+    }
+  },
+  "top_alternatives": [
+    {
+      "params": {
+        "capitulation": "down_3pct_1d",
+        "dte": 30,
+        "ensemble_threshold": 12.0,
+        "profit_target_pct": 100,
+        "stop_pct": -75,
+        "strategy": "long_call_atm",
+        "time_stop_dte": 15
+      },
+      "is_locked": false,
+      "n_trades": 24275,
+      "mean_sharpe": 1.0707506128281672,
+      "mean_hit_rate": 0.5272769057160532,
+      "mean_max_dd": 0.11656352279094055,
+      "mean_pnl_per_fold": 3.8229113807104667,
+      "fold_pnls": [
+        3.168588269691522,
+        4.720125997152073,
+        4.48831288056487,
+        3.071817890007344,
+        3.665711866136526
+      ],
+      "gate_passed": false,
+      "failing_gates": [
+        "max_drawdown",
+        "param_robustness",
+        "regime_stability"
+      ],
+      "gate_summary": {
+        "hit_rate": 0.7818181818181819,
+        "profit_factor": 7.969083472725202,
+        "sharpe": 11.75799386550796,
+        "max_drawdown": 0.40014951278839606,
+        "n_trades": 165.0,
+        "param_robustness_pass_count": 0.0,
+        "walk_forward_fold_pass_count": 5.0,
+        "min_regime_sharpe": NaN
+      }
+    },
+    {
+      "params": {
+        "capitulation": "down_3pct_1d",
+        "dte": 30,
+        "ensemble_threshold": 12.0,
+        "profit_target_pct": 100,
+        "stop_pct": -50,
+        "strategy": "atm_debit_vertical",
+        "time_stop_dte": 15
+      },
+      "is_locked": false,
+      "n_trades": 24619,
+      "mean_sharpe": 1.0008709318550273,
+      "mean_hit_rate": 0.5281491927759236,
+      "mean_max_dd": 0.12318764395240109,
+      "mean_pnl_per_fold": 3.8560336411484455,
+      "fold_pnls": [
+        4.448980376975297,
+        3.8376334844636677,
+        4.445861923309827,
+        3.198433968488314,
+        3.349258452505122
+      ],
+      "gate_passed": false,
+      "failing_gates": [
+        "max_drawdown",
+        "param_robustness",
+        "regime_stability"
+      ],
+      "gate_summary": {
+        "hit_rate": 0.7333333333333333,
+        "profit_factor": 6.796567645720763,
+        "sharpe": 11.129941217320429,
+        "max_drawdown": 0.28596946555263314,
+        "n_trades": 165.0,
+        "param_robustness_pass_count": 0.0,
+        "walk_forward_fold_pass_count": 5.0,
+        "min_regime_sharpe": NaN
+      }
+    },
+    {
+      "params": {
+        "capitulation": "rsi_lt_25",
+        "dte": 30,
+        "ensemble_threshold": 12.0,
+        "profit_target_pct": 100,
+        "stop_pct": -50,
+        "strategy": "atm_debit_vertical",
+        "time_stop_dte": 15
+      },
+      "is_locked": false,
+      "n_trades": 24885,
+      "mean_sharpe": 0.9570070015871545,
+      "mean_hit_rate": 0.5240653039524513,
+      "mean_max_dd": 0.12820917223560507,
+      "mean_pnl_per_fold": 3.790526621097873,
+      "fold_pnls": [
+        3.521097493016489,
+        3.674493142318941,
+        3.569523004370202,
+        3.5133909221191733,
+        4.67412854366456
+      ],
+      "gate_passed": false,
+      "failing_gates": [
+        "max_drawdown",
+        "param_robustness",
+        "regime_stability"
+      ],
+      "gate_summary": {
+        "hit_rate": 0.7575757575757576,
+        "profit_factor": 6.005279339323535,
+        "sharpe": 10.464173964389259,
+        "max_drawdown": 0.46896827837378785,
+        "n_trades": 165.0,
+        "param_robustness_pass_count": 0.0,
+        "walk_forward_fold_pass_count": 5.0,
+        "min_regime_sharpe": NaN
+      }
+    },
+    {
+      "params": {
+        "capitulation": "down_5pct_3d",
+        "dte": 30,
+        "ensemble_threshold": 13.2,
+        "profit_target_pct": 100,
+        "stop_pct": -50,
+        "strategy": "atm_debit_vertical",
+        "time_stop_dte": 15
+      },
+      "is_locked": false,
+      "n_trades": 24727,
+      "mean_sharpe": 0.9166884121554832,
+      "mean_hit_rate": 0.5260215616496255,
+      "mean_max_dd": 0.12547162354764002,
+      "mean_pnl_per_fold": 3.685764364335678,
+      "fold_pnls": [
+        3.896399584817862,
+        3.98111839955277,
+        3.721067222644151,
+        3.022335098085443,
+        3.807901516578167
+      ],
+      "gate_passed": false,
+      "failing_gates": [
+        "max_drawdown",
+        "param_robustness",
+        "regime_stability"
+      ],
+      "gate_summary": {
+        "hit_rate": 0.6787878787878788,
+        "profit_factor": 5.7779473718056416,
+        "sharpe": 9.668989238193248,
+        "max_drawdown": 0.5019175111482352,
+        "n_trades": 165.0,
+        "param_robustness_pass_count": 0.0,
+        "walk_forward_fold_pass_count": 5.0,
+        "min_regime_sharpe": NaN
+      }
+    },
+    {
+      "params": {
+        "capitulation": "rsi_lt_25",
+        "dte": 30,
+        "ensemble_threshold": 12.0,
+        "profit_target_pct": 100,
+        "stop_pct": -50,
+        "strategy": "long_call_atm",
+        "time_stop_dte": 15
+      },
+      "is_locked": false,
+      "n_trades": 24216,
+      "mean_sharpe": 0.9161873487317022,
+      "mean_hit_rate": 0.5217141076428721,
+      "mean_max_dd": 0.12220294224890864,
+      "mean_pnl_per_fold": 3.4475255186052776,
+      "fold_pnls": [
+        1.920376241594402,
+        4.639944740876332,
+        4.018342124093735,
+        2.7240481956401466,
+        3.9349162908217745
+      ],
+      "gate_passed": false,
+      "failing_gates": [
+        "max_drawdown",
+        "param_robustness",
+        "regime_stability"
+      ],
+      "gate_summary": {
+        "hit_rate": 0.7757575757575758,
+        "profit_factor": 6.668080230048183,
+        "sharpe": 10.192517456202383,
+        "max_drawdown": 0.33730156462127925,
+        "n_trades": 165.0,
+        "param_robustness_pass_count": 0.0,
+        "walk_forward_fold_pass_count": 5.0,
+        "min_regime_sharpe": NaN
+      }
+    }
+  ],
+  "overall_gate_passed": false,
+  "overall_failing_gates": [
+    "max_drawdown"
+  ],
+  "overall_summary": {
+    "hit_rate": 0.7096969696969697,
+    "profit_factor": 5.141277130874991,
+    "sharpe": 9.470060545504857,
+    "max_drawdown": 0.599585177147618,
+    "n_trades": 3300.0,
+    "param_robustness_pass_count": 5.0,
+    "walk_forward_fold_pass_count": 5.0,
+    "min_regime_sharpe": 0.8075406205748816
+  },
+  "perturbation_pass_count": 20,
+  "perturbation_total": 19
+}
