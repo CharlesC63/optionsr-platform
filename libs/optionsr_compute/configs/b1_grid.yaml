@@ -1,0 +1,14 @@
+# Example param grid for sleeve B1 (capitulation).
+# Wave C will replace this with the real ensemble lookback grid.
+- rsi_lookback: 2
+  bb_window: 20
+  bb_mult: 2.0
+- rsi_lookback: 5
+  bb_window: 20
+  bb_mult: 2.0
+- rsi_lookback: 10
+  bb_window: 30
+  bb_mult: 2.0
+- rsi_lookback: 20
+  bb_window: 40
+  bb_mult: 2.0

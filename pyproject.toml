@@ -30,6 +30,7 @@ members = [
     "libs/optionsr_viz",
     "libs/optionsr_agent",
     "libs/optionsr_db",
+    "libs/optionsr_compute",
     "agents/orchestrator",
     "agents/regime",
     "agents/hypothesis",
@@ -53,6 +54,7 @@ optionsr-universe = { workspace = true }
 optionsr-viz = { workspace = true }
 optionsr-agent = { workspace = true }
 optionsr-db = { workspace = true }
+optionsr-compute = { workspace = true }
 
 [tool.ruff]
 line-length = 100
@@ -83,13 +85,21 @@ disallow_untyped_defs = true
 exclude = ["build/", ".venv/", "tests/"]
 
 [[tool.mypy.overrides]]
-module = ["pandas.*", "numpy.*", "ib_async.*", "structlog.*", "opentelemetry.*", "pyarrow.*", "optionsr_core.*", "optionsr_backtest.*", "jsonschema.*", "scipy.*", "boto3.*", "botocore.*"]
+module = ["pandas.*", "numpy.*", "ib_async.*", "structlog.*", "opentelemetry.*", "pyarrow.*", "optionsr_core.*", "optionsr_backtest.*", "jsonschema.*", "scipy.*", "boto3.*", "botocore.*", "modal.*", "yaml.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 module = ["optionsr_agent.*", "asyncpg.*", "uvicorn.*"]
 ignore_missing_imports = true
 follow_untyped_imports = true
+
+# ThetaData adapter is dropped verbatim from the thetadata-api skill template
+# (libs/optionsr_data/src/optionsr_data/adapters/thetadata_adapter.py).
+# Strict typing pass is deferred to Wave C; ignore errors here so the rest of
+# the workspace stays mypy-strict.
+[[tool.mypy.overrides]]
+module = ["optionsr_data.adapters.thetadata_adapter"]
+ignore_errors = true
 
 [tool.pytest.ini_options]
 minversion = "8.0"
