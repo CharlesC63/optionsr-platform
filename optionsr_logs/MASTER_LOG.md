@@ -69,3 +69,45 @@ edits to old ones. Read this in full at the start of every session.
 - `uv run mypy libs/optionsr_compute libs/optionsr_data` -> no issues
 - `terraform fmt` + `terraform validate` on `infra/environments/dev/` -> pass
 - Local smoke sweep with 4 jobs returned a populated DataFrame and an evaluated `GateResult`
+
+## Wave C-D — Sleeve D Premium Collection research (2026-05-02)
+
+Sleeve D is moved from skeleton-only to research-completed under the §2.7 carve-out.
+
+### What was built (this wave)
+
+- `libs/optionsr_compute/src/optionsr_compute/sleeves/sleeve_d.py` (additive, does not modify Wave B files): pure-Python research module with `build_param_grid`, `build_universe`, `sleeve_d_thresholds` (max_dd_ceiling=0.18 carve-out), `compute_short_premium_ev` (1.5% notional cap + 12 bps assignment-risk haircut), and `check_promotion` (8-gate validator with optional `perturbation_returns_by_row` / `regime_sharpes_by_row`).
+- `libs/optionsr_compute/tests/test_sleeve_d.py`: 35 cases, 100% line + branch coverage.
+- `libs/optionsr_compute/scripts/run_sleeve_d_research.py`: local in-process driver with fail-closed exit code.
+- `optionsr_logs/sleeve_d_research_2026-05-02.md`: research report (six-bullet summary at the bottom).
+
+### Sweep result
+
+- Grid: 400 viable parameter rows after §2.7 viability filter (down from 11,664 Cartesian).
+- Universe: top-25 high-IVR names from the static fallback list.
+- Folds: five quarterly walk-forward folds (2024-01-01 -> 2025-04-01).
+- Jobs: exactly 50,000 (at the substrate cap, no override headroom).
+- Kernel: 0.0.1-synthetic (Wave C pending).
+- Promotion: passed=False, 0 / 400 rows clear all eight gates. Top failing gates: max_drawdown (400), param_robustness (400), regime_stability (400) — all expected against the synthetic kernel without perturbation/regime feeds.
+
+### Locked decisions added by this wave
+
+- Sleeve D max-drawdown ceiling: 0.18 (vs cross-sleeve 0.20). Encoded in `SLEEVE_D_MAX_DD_CEILING` and `sleeve_d_thresholds()`.
+- Quarter-Kelly notional cap: 1.5% of bankroll per trade. Encoded in `NOTIONAL_RISK_CAP`. Enforced at `compute_short_premium_ev` entry — ValueError if exceeded.
+- Assignment-risk haircut: 12 bps applied to the raw credit on every short-premium trade. Encoded in `ASSIGNMENT_RISK_BPS`.
+- Sleeve D universe size defaults: 40 nominal, 25 floor (`MIN_UNIVERSE_SIZE`), `build_universe` raises if eligible set falls below 25.
+
+### What was NOT done (deferred)
+
+- Real Lumibot+ThetaData kernel rerun — Wave C dependency.
+- Cloud Modal sweep — needs `MODAL_TOKEN_ID` / `MODAL_TOKEN_SECRET`.
+- S3 artifact write to `s3://optionsr-research-artifacts/D/2026-05-02/` — `terraform apply` of the bucket pending.
+- Live IV-rank lookup feed — `IVRankRow` adapter wired and tested but driver uses static fallback.
+- Perturbation-grid driver — `check_promotion` accepts the input but the research script does not yet build it.
+
+### Verification
+
+- `uv run ruff check libs/optionsr_compute/src/optionsr_compute/sleeves/ libs/optionsr_compute/tests/test_sleeve_d.py libs/optionsr_compute/scripts/run_sleeve_d_research.py` -> All checks passed
+- `uv run mypy libs/optionsr_compute/src/optionsr_compute/sleeves/sleeve_d.py libs/optionsr_compute/scripts/run_sleeve_d_research.py` -> no issues
+- `uv run --project libs/optionsr_compute --extra dev pytest libs/optionsr_compute/tests/test_sleeve_d.py --cov=optionsr_compute.sleeves.sleeve_d --cov-report=term-missing -q` -> 35/35 pass, 100% coverage
+- `uv run python libs/optionsr_compute/scripts/run_sleeve_d_research.py --universe-size 25 --output-dir /tmp/sleeve_d_research` -> exit 1 (fail-closed, expected against synthetic kernel)
