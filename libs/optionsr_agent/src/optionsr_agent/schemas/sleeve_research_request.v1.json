@@ -1,0 +1,106 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://optionsr.io/schemas/sleeve_research_request.v1.json",
+  "title": "SleeveResearchRequest",
+  "description": "Hypothesis Agent → Signal Research Agent. Issued when a sleeve scanner detects an unusual setup that warrants offline backtesting before live deployment. Signal Research consumes this, runs the relevant ablation/walk-forward, and replies via signal_research_finding (Quant-H).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "trace_id",
+    "schema_version",
+    "request_id",
+    "emitted_at",
+    "sleeve_id",
+    "underlying",
+    "scanner_finding_type",
+    "summary",
+    "evidence"
+  ],
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Inherited from the originating ScheduleTick or live market-data tick"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "request_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Idempotency key. Persisted by Signal Research with ON CONFLICT DO NOTHING."
+    },
+    "emitted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "sleeve_id": {
+      "type": "string",
+      "enum": [
+        "A",
+        "A2",
+        "B1",
+        "B3",
+        "B4",
+        "MR",
+        "0DTE",
+        "ZERODTE",
+        "I39",
+        "I78",
+        "D",
+        "QB",
+        "M"
+      ],
+      "description": "The sleeve raising this research request"
+    },
+    "underlying": {
+      "type": "string",
+      "description": "Underlying symbol triggering the request"
+    },
+    "scanner_finding_type": {
+      "type": "string",
+      "enum": [
+        "unusual_ensemble_score",
+        "unexpected_regime_alignment",
+        "novel_signal_combination",
+        "spread_anomaly",
+        "volume_anomaly",
+        "skew_anomaly",
+        "term_structure_anomaly",
+        "other"
+      ],
+      "description": "Class of unusual setup the scanner detected"
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "description": "Human-readable one-line description"
+    },
+    "evidence": {
+      "type": "object",
+      "description": "Structured evidence the scanner saw — ensemble breakdown, raw feature values, regime snapshot — used by Signal Research to reproduce.",
+      "additionalProperties": true
+    },
+    "priority": {
+      "type": "string",
+      "enum": ["low", "normal", "high"],
+      "description": "Hint for Signal Research backlog ordering. Default 'normal'."
+    },
+    "regime_snapshot": {
+      "type": ["object", "null"],
+      "description": "Regime state at the time the scanner fired. Optional; Signal Research will fall back to regime:current if absent.",
+      "additionalProperties": true
+    },
+    "suggested_lookbacks": {
+      "type": ["array", "null"],
+      "items": { "type": "integer", "minimum": 1 },
+      "description": "Optional suggested lookback set for the ablation"
+    },
+    "candidate_signal_id": {
+      "type": ["string", "null"],
+      "description": "If this request relates to an in-flight candidate, the signal_id of that candidate"
+    }
+  }
+}

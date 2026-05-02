@@ -1,0 +1,58 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://optionsr.io/schemas/no_trade_logged.v1.json",
+  "title": "NoTradeLogged",
+  "description": "Risk Agent notifies Monitor of every rejection for reconciliation and quarterly review. The full rejection data is in no_trade_ledger; this message is the lightweight notification.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "trace_id",
+    "schema_version",
+    "emitted_at",
+    "no_trade_id",
+    "signal_id",
+    "sleeve_id",
+    "underlying",
+    "gate_failed",
+    "rejected_at"
+  ],
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "emitted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "no_trade_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "FK to no_trade_ledger.no_trade_id"
+    },
+    "signal_id": {
+      "type": "string"
+    },
+    "sleeve_id": {
+      "type": "string"
+    },
+    "underlying": {
+      "type": "string"
+    },
+    "gate_failed": {
+      "type": "string",
+      "description": "Gate that caused rejection (matches trade_rejection.gate_failed enum)"
+    },
+    "rejected_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "rejection_reason": {
+      "type": ["string", "null"]
+    }
+  }
+}

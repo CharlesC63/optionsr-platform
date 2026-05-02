@@ -1,0 +1,94 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://optionsr.io/schemas/decay_alert.v1.json",
+  "title": "DecayAlert",
+  "description": "Monitor Agent broadcasts a signal decay detection to all agents. Triggered by CUSUM (step change), Page-Hinkley (gradual slope), SPRT (sequential hypothesis test), or rolling Sharpe threshold breach. Receiving agents must check if this signal_id affects their active work.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "trace_id",
+    "schema_version",
+    "emitted_at",
+    "signal_id",
+    "sleeve_id",
+    "detector",
+    "severity",
+    "alert_date",
+    "description"
+  ],
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "emitted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "signal_id": {
+      "type": "string"
+    },
+    "sleeve_id": {
+      "type": "string"
+    },
+    "detector": {
+      "type": "string",
+      "enum": [
+        "cusum",
+        "page_hinkley",
+        "sprt",
+        "rolling_sharpe_63d",
+        "rolling_sharpe_21d",
+        "t_test_40trade",
+        "velocity_kill",
+        "concentration_kill",
+        "capacity_kill"
+      ],
+      "description": "Which decay monitor fired"
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["warning", "critical", "terminal"],
+      "description": "warning=monitor, critical=consider pausing, terminal=retire to cemetery"
+    },
+    "alert_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Trading date of the alert"
+    },
+    "description": {
+      "type": "string",
+      "description": "Human-readable description of what the detector found"
+    },
+    "detector_value": {
+      "type": ["string", "null"],
+      "description": "The statistic value that triggered the alert"
+    },
+    "detector_threshold": {
+      "type": ["string", "null"],
+      "description": "The threshold that was breached"
+    },
+    "sharpe_rolling_63d": {
+      "type": ["string", "null"],
+      "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+      "description": "Current 63-day rolling Sharpe (reference: < 0.3 → decay protocol)"
+    },
+    "sharpe_rolling_21d": {
+      "type": ["string", "null"],
+      "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+      "description": "Current 21-day rolling Sharpe (reference: < 0 → SPRT)"
+    },
+    "recommended_action": {
+      "type": ["string", "null"],
+      "enum": ["monitor", "pause_new_entries", "retire_to_cemetery", "notify_charles", null]
+    },
+    "n_live_trades_to_date": {
+      "type": ["integer", "null"],
+      "description": "Number of live trades for this signal to date"
+    }
+  }
+}

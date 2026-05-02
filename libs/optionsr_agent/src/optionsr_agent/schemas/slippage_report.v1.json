@@ -1,0 +1,97 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://optionsr.io/schemas/slippage_report.v1.json",
+  "title": "SlippageReport",
+  "description": "Execution Agent reports per-fill slippage vs. expected mid to Monitor. Monitor uses slippage reports to detect when realized slippage exceeds modeled slippage by >50% for 30+ days (capacity kill trigger).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "trace_id",
+    "schema_version",
+    "emitted_at",
+    "trade_id",
+    "signal_id",
+    "sleeve_id",
+    "underlying",
+    "broker_order_id",
+    "fill_price",
+    "expected_mid",
+    "slippage_per_combo",
+    "slippage_pct",
+    "quantity",
+    "fill_exchange_ts"
+  ],
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "emitted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trade_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "signal_id": {
+      "type": "string"
+    },
+    "sleeve_id": {
+      "type": "string"
+    },
+    "underlying": {
+      "type": "string"
+    },
+    "broker_order_id": {
+      "type": "string"
+    },
+    "fill_price": {
+      "type": "string",
+      "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+      "description": "Actual fill price"
+    },
+    "expected_mid": {
+      "type": "string",
+      "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+      "description": "Mid-market price at the time of order submission"
+    },
+    "slippage_per_combo": {
+      "type": "string",
+      "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+      "description": "fill_price - expected_mid in dollars per combo"
+    },
+    "slippage_pct": {
+      "type": "string",
+      "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+      "description": "slippage as % of expected_mid (decimal string, not basis points)"
+    },
+    "quantity": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "total_slippage_dollars": {
+      "type": ["string", "null"],
+      "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+      "description": "slippage_per_combo * quantity"
+    },
+    "modeled_slippage": {
+      "type": ["string", "null"],
+      "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+      "description": "Model-predicted slippage at time of TradeApproval (for monitoring)"
+    },
+    "fill_exchange_ts": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "bid_ask_spread_at_fill": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9]+\\.[0-9]{2,4}$",
+      "description": "Observed bid-ask spread at fill time (Gate 6 compliance check: must be <= ±15% of market)"
+    }
+  }
+}
