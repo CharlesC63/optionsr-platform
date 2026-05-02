@@ -1,0 +1,58 @@
+# Spec-Target Universe — 150-200 liquid optionable US equities
+#
+# Locked 2026-05-01 per Decision Lock 5
+# (optionsr_logs/decisions/2026-05-01_universe_lock.md).
+#
+# Charles' driving question: "Would scanner catch SNDK and LITE before their
+# parabolic moves?" A mega-cap-only universe would have missed both. The
+# spec-target universe is built to catch tomorrow's leaders, not just today's.
+
+universe_id: spec_target
+description: >
+  Top-decile-options-liquidity US equities meeting all six inclusion criteria
+  and none of the four exclusion criteria. Capped at 200 names, floored at
+  100. Refreshed weekly Sunday evening via Massive API + Unusual Whales API.
+
+inclusion:
+  # All six must be true.
+  market_cap_min_usd: 5_000_000_000      # $5B
+  price_min_usd: 20.0                    # $20
+  avg_daily_share_volume_20d_min: 2_000_000   # 2M shares
+  avg_daily_options_volume_20d_min: 5_000     # 5K contracts
+  has_weekly_options: true
+  bid_ask_spread_atm_monthly_pct_max: 5.0     # < 5%
+
+exclusion:
+  # Any one disqualifies.
+  earnings_within_trading_days: 7        # exclude if earnings in next 7 trading days
+  pending_ma_announcement: true          # exclude if active M&A news flag
+  trading_halted: true
+  sec_reporting_delinquent: true
+
+cap:
+  max_members: 200
+  min_members: 100
+  # If <100 names qualify, relax mcap floor to $3B before the rank-and-cut.
+  fallback_market_cap_min_usd: 3_000_000_000
+
+ranking:
+  # If 200+ qualify, rank by 60-day options ADV descending and take top 200.
+  primary: options_adv_60d_desc
+  tiebreak: market_cap_desc
+
+maintenance:
+  refresh_schedule: sunday_2200_et       # 22:00 ET Sunday
+  add_grace_period_trading_days: 2       # new name cannot trade until +2 trading days
+  remove_grace_period_trading_days: 0    # removed names exit immediately
+
+data_sources:
+  market_cap: massive                    # /reference/tickers
+  share_volume: massive                  # /aggs/ticker/{T}/range/1/day
+  options_volume: unusual_whales         # /api/stock/{T}/options/volume
+  iv: unusual_whales                     # /api/stock/{T}/atm-iv-history
+  earnings_calendar: unusual_whales      # /api/earnings/{T}
+  ma_news: massive                       # /reference/news + classifier
+
+audit:
+  decision_log: optionsr_logs/decisions/2026-05-01_universe_lock.md
+  master_log: optionsr_logs/MASTER_LOG.md

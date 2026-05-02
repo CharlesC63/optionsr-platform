@@ -1,0 +1,125 @@
+# Sleeve A — Trend Long
+#
+# Phase 0 template. Concrete values land after 10x Bars passes >99% TOS parity
+# and the EMA-stack hypothesis (experiments/hypotheses/001_ema_stack_dominance.md)
+# clears its decision criteria.
+#
+# Schema: see configs/sleeves/schema.py
+# Locked rules:
+#   - Charts birth trades (indicators), UW only filters
+#   - Multi-lookback ensemble mandatory (trend class)
+#   - Eighth-Kelly until 100 trades, hard $300 per name
+
+sleeve_id: A
+sleeve_name: Trend Long
+description: >
+  CTA-style trend follower built on the EMA stack 8/13/21/34/55/89 with
+  Squeeze Ultra "Ideal Squeeze" composite as the timing trigger. 10x Bars
+  must read green (DI+ > DI-, ADX > 20). Quant Pivot context favorable
+  (price not extended past weekly H2). Optional UW filter: call premium
+  dominance, supportive GEX.
+
+enabled: false  # flip to true only after Phase 1-3 gates pass
+
+universe:
+  # TODO(charles): finalize after backtest. Defaults are the highest-liquidity options names.
+  - SPY
+  - QQQ
+  - NVDA
+
+indicators:
+  - name: ten_x_bars
+    params:
+      adx_period: 14
+      adx_threshold: 20
+      volume_period: 20
+      volume_strength_pct: 50
+
+  - name: squeeze_ultra
+    params:
+      length: 21
+      # ideal_squeeze fires on squeezeType==2 with EMA8>13>21 stacked + sloping
+      use_ideal_squeeze: true
+
+  - name: quant_pivots
+    params:
+      analysis_period: WEEK
+      calculation_period: 30
+      h2l2_sd: 1.0
+
+  # TODO(phase-2): add momentum_continuation, ready_aim_fire, hilo_pro,
+  # reversal_swing as their parity tests pass.
+
+uw_filters:
+  # Filters only. None of these can birth a trade.
+  - name: premium_dominance
+    params:
+      side: call
+      min_call_to_put_ratio: 1.5
+  - name: gex_context
+    params:
+      regime_required: positive_gamma_or_neutral
+
+ensemble:
+  class: trend
+  # Locked 2026-05-01: [20, 60, 120, 252] = 1m / 3m / 6m / 12m TS-momentum
+  # set per Moskowitz-Ooi-Pedersen (2012). 10-day dropped (noise at the
+  # 30+ day holding horizon).
+  lookbacks: [20, 60, 120, 252]
+  agreement_threshold: 0.75  # >= 75% (3 of 4) must agree before fire
+
+# B3 score (Phase-1 stub: legacy single-lookback B3-20).
+# v1.1 will replace this with the full b3_capitulation ensemble
+# [10, 20, 40, 60, 120] + 6-component z-sum + ablation harness.
+b3_score:
+  class: b3_score
+  lookbacks: [20]
+  components:
+    - trend_zscore
+    - persistence_count
+    - drawdown_depth
+    - volume_confirmation
+    - sector_breadth
+    - iv_regime_percentile
+  gate_threshold: 10.0  # legacy threshold; recalibrate during walk-forward
+
+sizing:
+  # Locked 2026-05-01 per Decision Lock 12 (revised twice).
+  # Quarter-Kelly is the LAUNCH tier for Sleeve A (risk-managed flat
+  # across all sleeves at launch). Sleeve A graduates to Half-Kelly
+  # after 100 clean trades, Sharpe > 0.8, max DD < 20%.
+  # Half-Kelly is the permanent ceiling. Never go above 0.5 Kelly.
+  # Full Kelly = (bp - q)/b = (1.0 * 0.55 - 0.45)/1.0 = 0.10 (10% NLV).
+  # Quarter-Kelly = 2.5% NLV per trade = $150 at $6K.
+  # Half-Kelly = 5% NLV per trade = $300 at $6K (graduation target).
+  kelly_tier: quarter
+  kelly_full_fraction: 0.10           # full Kelly given p=0.55, b=1.0
+  kelly_ceiling_fraction: 0.50         # half-Kelly is the permanent ceiling
+  graduation:
+    target_tier: half
+    min_trades: 100
+    min_sharpe: 0.8
+    max_drawdown_pct: 20.0
+  caps:
+    per_name_usd: 150.0                # Quarter-Kelly cap (was 300 at Half)
+    per_sleeve_pct: 0.20               # tighter at Quarter to keep combined sleeve exposure bounded
+    per_day_pct: 0.02
+    per_iv_vega_pct: 0.01
+  haircut: 0.5
+
+structure:
+  type: call_debit_spread
+  dte_min: 21
+  dte_max: 45
+  delta_target: 0.40  # buy ~40-delta, sell ~25-delta — TODO(charles) confirm
+
+exit:
+  profit_target_pct: 0.50  # close at 50% of max profit
+  stop_loss_pct: 0.50      # cut at -50% of debit
+  # Conditional time barrier per spec §1.1.4 — 30d for daily-stack setups,
+  # 60d for weekly-stack setups. The signal engine emits stack_timeframe
+  # in {"daily", "weekly"} and the decision engine reads this map.
+  time_stop_dte_by_timeframe:
+    daily: 30
+    weekly: 60
+  time_stop_dte: 30  # legacy fallback if timeframe not detected

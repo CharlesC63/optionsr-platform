@@ -1,0 +1,200 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://optionsr.io/schemas/candidate_signal_batch.v1.json",
+  "title": "CandidateSignalBatch",
+  "description": "Signal Research Agent publishes a daily batch of ranked candidate signals to Risk at ~09:25 ET. Also cached in Redis signals:candidates:{date} (TTL 26h). Risk drains this batch during RTH applying the 6 pre-trade EV gates per candidate.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "trace_id",
+    "schema_version",
+    "emitted_at",
+    "scan_date",
+    "scan_run_id",
+    "regime_snapshot",
+    "candidates"
+  ],
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Inherited from the ScheduleTick that triggered this scan"
+    },
+    "schema_version": {
+      "type": "integer",
+      "enum": [1, 2],
+      "description": "v2 (Wave-3 F-F-03) adds optional `delta_per_contract`, `vega_per_contract`, and `bid_ask_spread_pct` per candidate so Risk can run book-cap math without fabricating defaults. v1 remains valid for backward compat."
+    },
+    "emitted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "scan_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Trading date of this scan"
+    },
+    "scan_run_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique run ID for this scan execution (for dedup + replay)"
+    },
+    "regime_snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vol_level", "term_structure", "trajectory", "trend", "state_hmm", "confidence"],
+      "description": "Regime state used for this scan — snapshot so Risk can validate alignment",
+      "properties": {
+        "vol_level": { "type": "string" },
+        "term_structure": { "type": "string" },
+        "trajectory": { "type": "string" },
+        "trend": { "type": "string" },
+        "state_hmm": { "type": "integer" },
+        "confidence": { "type": "number" },
+        "death_cross": { "type": "boolean" },
+        "vix_elevated": { "type": "boolean" }
+      }
+    },
+    "candidates": {
+      "type": "array",
+      "description": "Ranked candidate signals (highest expected EV first)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "signal_id",
+          "sleeve_id",
+          "underlying",
+          "strategy_type",
+          "expected_ev_per_dollar",
+          "p_win_base",
+          "ensemble_score",
+          "rank"
+        ],
+        "properties": {
+          "signal_id": {
+            "type": "string",
+            "description": "Signal ID from signal_library"
+          },
+          "sleeve_id": {
+            "type": "string",
+            "description": "Sleeve this candidate belongs to"
+          },
+          "underlying": {
+            "type": "string",
+            "description": "Underlying symbol e.g. 'SPY','AAPL'"
+          },
+          "strategy_type": {
+            "type": "string",
+            "enum": [
+              "debit_spread",
+              "credit_spread",
+              "iron_condor",
+              "iron_butterfly",
+              "naked_put",
+              "covered_call",
+              "calendar_spread",
+              "diagonal_spread",
+              "long_call",
+              "long_put",
+              "straddle",
+              "strangle"
+            ]
+          },
+          "expiry_date": {
+            "type": ["string", "null"],
+            "format": "date",
+            "description": "Target expiry date if known at scan time"
+          },
+          "target_dte": {
+            "type": ["integer", "null"],
+            "description": "Target DTE (days to expiry)"
+          },
+          "expected_ev_per_dollar": {
+            "type": "string",
+            "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+            "description": "Expected EV per $1.00 of debit (decimal string)"
+          },
+          "p_win_base": {
+            "type": "string",
+            "pattern": "^0\\.[0-9]{2,4}$",
+            "description": "Base win probability (decimal string, 0-1)"
+          },
+          "p_win_haircut": {
+            "type": ["string", "null"],
+            "pattern": "^0\\.[0-9]{2,4}$",
+            "description": "p_win - 0.05 stress test (decimal string)"
+          },
+          "ensemble_score": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]{2,4}$",
+            "description": "B3-Ensemble composite score (must be >= 10 per Gate 2)"
+          },
+          "ema_stack_aligned": {
+            "type": "boolean",
+            "description": "EMA 8>13>21>34>55>89 all sloping up (Gate 1)"
+          },
+          "tenor_matched": {
+            "type": "boolean",
+            "description": "Tenor matches sleeve spec (Gate 3): 90+ DTE weekly, 30-45 DTE daily"
+          },
+          "signal_legs_hint": {
+            "type": ["array", "null"],
+            "description": "Optional pre-computed leg hints. Risk + Execution will refine with live quotes.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "right": { "type": "string", "enum": ["C", "P"] },
+                "action": { "type": "string", "enum": ["buy", "sell"] },
+                "strike_hint": { "type": "string" },
+                "ratio": { "type": "integer" }
+              }
+            }
+          },
+          "uw_filters_passed": {
+            "type": "boolean",
+            "description": "UW endpoint filters applied after primary signal generation (per §1.2)"
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Rank within this batch (1 = highest priority)"
+          },
+          "lookback_scores": {
+            "type": ["object", "null"],
+            "description": "Per-lookback score breakdown for ensemble transparency e.g. {\"10d\": \"12.3\", \"20d\": \"11.1\"}"
+          },
+          "delta_per_contract": {
+            "type": ["string", "null"],
+            "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+            "description": "v2: per-contract combo delta (signed) used by Risk for gross/net delta caps. Decimal string for schema-clean comparisons."
+          },
+          "vega_per_contract": {
+            "type": ["string", "null"],
+            "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+            "description": "v2: per-contract vega used by Risk for the concurrent vega cap."
+          },
+          "bid_ask_spread_pct": {
+            "type": ["string", "null"],
+            "pattern": "^[0-9]+\\.[0-9]{2,4}$",
+            "description": "v2: observed bid/ask spread of the combo as a fraction of mid (Gate 6 input). Same semantics as the legacy `current_spread_pct` but on a stable wire-format pattern."
+          },
+          "debit_per_contract": {
+            "type": ["string", "null"],
+            "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+            "description": "v2: per-contract debit (or credit, signed) used by Risk for sizing."
+          },
+          "contract_multiplier": {
+            "type": ["integer", "null"],
+            "minimum": 1,
+            "description": "v2: contract multiplier (default 100 for OPT). Used by Risk for notional sizing."
+          }
+        }
+      }
+    },
+    "total_candidates": {
+      "type": "integer",
+      "description": "Count of candidates in this batch"
+    }
+  }
+}

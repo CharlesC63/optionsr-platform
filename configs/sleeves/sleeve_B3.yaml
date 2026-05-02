@@ -1,0 +1,112 @@
+# Sleeve B3 — Capitulation Reversal (B3-Ensemble)
+#
+# Locked 2026-05-01 per Decision Locks 7-11 + Sleeve B3-Ensemble research
+# design (optionsr_logs/research/sleeve_B3_ensemble_design.md, 901 lines).
+#
+# This sleeve fires on multi-horizon capitulation signals. It is structurally
+# different from Sleeve A (Trend Long): A buys strength, B3 buys panic.
+# The two sleeves can run concurrently — they target opposite phases of the
+# market regime.
+
+sleeve_id: B3
+sleeve_name: Capitulation Reversal
+description: >
+  Multi-lookback capitulation signal. Six components averaged equal-weight
+  across five lookbacks [10, 20, 40, 60, 120]. Hard gates on IV rank,
+  sector breadth, and ensemble score. Triple barrier exit + signal-decay
+  exit (B3 < 10 for 2 bars).
+
+enabled: false  # flip to true only after walk-forward gates pass
+
+universe:
+  # Locked per Q3 (Decision Lock 9): same 150-200 spec-target as Sleeve A
+  # PLUS 11 sector ETFs for basket-level capitulation plays.
+  reference: spec_target            # references configs/universe/spec_target.yaml
+  sector_etfs_included: true        # XLK, XLF, XLE, XLY, XLI, XLP, XLU, XLV, XLRE, XLB, XLC
+
+indicators:
+  - name: b3_ensemble
+    params:
+      lookbacks: [10, 20, 40, 60, 120]
+      iv_rank_ceiling: 0.85         # Q1 / Lock 7
+      sector_breadth_floor: 0.50    # Q2 / Lock 8
+      ensemble_threshold: 12.0      # Q4 / Lock 10
+      aggregation: equal_weight     # Q5 / Lock 11
+
+uw_filters:
+  # B3 uses UW differently than A. For capitulation, we want CONFIRMATION
+  # of put-side flow exhaustion (puts being unwound) plus negative GEX.
+  - name: put_unwind
+    params:
+      min_put_oi_decline_pct: 0.10  # 10% OI drop in puts in last 5 days
+  - name: gex_context
+    params:
+      regime_required: negative_gamma_or_neutral
+
+ensemble:
+  class: b3_capitulation
+  lookbacks: [10, 20, 40, 60, 120]
+  agreement_threshold: 0.60         # 3 of 5 lookbacks must agree
+  aggregation: equal_weight         # 1/N per DeMiguel-Garlappi-Uppal 2009
+
+sizing:
+  # Locked 2026-05-01 per Decision Lock 12 (revised twice).
+  # Quarter-Kelly is the launch tier for Sleeve B3 (risk-managed flat
+  # across all sleeves at launch). B3 graduates to Half-Kelly after
+  # 100 clean trades, Sharpe > 0.8, max DD < 30% (wider DD allowance
+  # than Sleeve A given B3's expected drawdown range).
+  # Half-Kelly is the permanent ceiling.
+  # Sleeves discovered AFTER B3 start at eighth-Kelly (calibration tier).
+  # Vol-target supplement per B3 research §6 (Concretum / GARP refs).
+  kelly_tier: quarter
+  kelly_full_fraction: 0.06         # placeholder — recompute after backtest
+  kelly_ceiling_fraction: 0.50      # half-Kelly ceiling, same as Sleeve A
+  vol_target_daily_pct: 0.30        # supplement to Kelly
+  graduation:
+    target_tier: half
+    min_trades: 100
+    min_sharpe: 0.8
+    max_drawdown_pct: 30.0           # wider than Sleeve A (B3 historical DD 20-35%)
+  caps:
+    per_name_usd: 200.0             # vs Sleeve A's $300 — B3 has wider drawdown range
+    per_sleeve_pct: 0.15            # vs Sleeve A's 25%
+    per_day_pct: 0.02
+    per_iv_vega_pct: 0.01
+  haircut: 0.5
+
+structure:
+  # Long-premium call-debit-spread. Wider DTE than Sleeve A because B3
+  # capitulation reversals can take longer to develop than trend continuations.
+  type: call_debit_spread
+  dte_min: 30
+  dte_max: 60
+  delta_target: 0.40
+  # If IV rank > 0.65, force narrower wing (sell ~30-delta instead of ~25)
+  # to reduce vega exposure — handled in structure builder.
+  iv_rank_widening_threshold: 0.65
+
+exit:
+  # Triple barrier per B3 research §5. Asymmetric — falling-knife is the
+  # dominant failure mode for capitulation trades, so we cut losses tighter
+  # than we let winners run.
+  profit_target_pct: 0.50           # +50% of debit
+  stop_loss_pct: 0.40               # -40% of debit (tighter than Sleeve A's 50%)
+  time_stop_dte: 21                 # flat 21 days (no daily/weekly conditional)
+  # NEW: signal-decay exit. If the B3 ensemble score drops below 10 for
+  # 2 consecutive bars, exit regardless of triple-barrier state. This is
+  # the "capitulation thesis broke" exit.
+  signal_decay:
+    metric: b3_ensemble_score
+    threshold: 10.0
+    consecutive_bars: 2
+
+risk_caps:
+  # Sleeve-level risk caps. The kill switch reads these.
+  max_drawdown_pct: 35.0            # B3 historically ranges 20-35% (vs A's 10-20%)
+  daily_loss_halt_pct: 4.0
+  weekly_loss_halt_pct: 7.0
+
+audit:
+  decision_log: optionsr_logs/decisions/2026-05-01_b3_locks_7_to_11.md
+  research_doc: optionsr_logs/research/sleeve_B3_ensemble_design.md
+  master_log: optionsr_logs/MASTER_LOG.md
