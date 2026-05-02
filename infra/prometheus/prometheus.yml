@@ -1,0 +1,60 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    project: optionsr
+    environment: "${OPTIONSR_ENV:-dev}"
+
+# Alert rules (placeholder — Lead Quant will populate after agents are live)
+rule_files:
+  []
+
+scrape_configs:
+
+  # Prometheus self-scrape
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # Node exporter (system metrics: CPU, memory, disk, network)
+  - job_name: node_exporter
+    static_configs:
+      - targets: ["node_exporter:9100"]
+
+  # cAdvisor (Docker container metrics)
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]
+
+  # OptionsR agents (ports 8001-8007)
+  # Each agent exposes /metrics on its HTTP port (FastAPI + prometheus-fastapi-instrumentator)
+  - job_name: optionsr_agents
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - "orchestrator:8001"
+          - "regime:8002"
+          - "hypothesis:8003"
+          - "signal_research:8004"
+          - "risk:8005"
+          - "execution:8006"
+          - "monitor:8007"
+        labels:
+          component: agent
+
+  # OptionsR services (ports 9001-9003)
+  - job_name: optionsr_services
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - "visualization_spotgamma:9001"
+          - "scanner_optionsr:9002"
+          - "research_lab:9003"
+        labels:
+          component: service
+
+  # Postgres (postgres-exporter — optional, added when agents are live)
+  # Uncomment when postgres-exporter is added to docker-compose.yml
+  # - job_name: postgres
+  #   static_configs:
+  #     - targets: ["postgres_exporter:9187"]

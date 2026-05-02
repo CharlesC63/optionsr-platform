@@ -1,0 +1,39 @@
+# docker-compose.override.yml.example
+#
+# Copy this file to docker-compose.override.yml (which is gitignored) to
+# override credentials and other settings for your local environment.
+#
+# docker-compose automatically merges docker-compose.override.yml on top of
+# docker-compose.yml when you run `docker compose up`.
+#
+# PURPOSE:
+#   Resolves Audit Finding 3: hardcoded passwords in docker-compose.yml.
+#   The base file uses "${POSTGRES_PASSWORD:-optionsr-dev-only-not-for-production}"
+#   which is safe for local dev. This override lets you set a real password
+#   without modifying the tracked file.
+#
+# USAGE:
+#   cp docker-compose.override.yml.example docker-compose.override.yml
+#   # Edit the file, set real passwords
+#   docker compose up -d
+#
+# NEVER commit docker-compose.override.yml to the repo.
+# It is already in .gitignore (Lead Quant to apply gitignore change).
+#
+# ON EC2 (production):
+#   ec2_bootstrap.sh fetches passwords from AWS Secrets Manager and writes
+#   them into the environment before calling docker compose up.
+#   No override file is needed on EC2.
+
+name: optionsr
+
+services:
+  postgres:
+    environment:
+      # Replace with a real password (min 16 chars, random)
+      POSTGRES_PASSWORD: "CHANGE_ME_REAL_PASSWORD_HERE"
+
+  grafana:
+    environment:
+      # Replace with a real Grafana admin password
+      GF_SECURITY_ADMIN_PASSWORD: "CHANGE_ME_REAL_PASSWORD_HERE"

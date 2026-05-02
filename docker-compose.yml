@@ -1,0 +1,414 @@
+# OptionsR — production docker-compose stack (Wave-5).
+#
+# Brings up the full 7-agent platform plus Postgres, Redis, the migrator, and
+# the observability stack on a single bridge network. The same file runs:
+#   - Local dev:  `docker compose up -d` (override secrets via .env)
+#   - EC2 prod:   ec2_bootstrap.sh injects POSTGRES_PASSWORD from Secrets Manager
+#                 (Lock 16) before calling `docker compose up -d`.
+#
+# Locks honored:
+#   - Lock 14: us-east-1, t3.medium, 30 GB gp3, single-AZ, ~$50/mo baseline.
+#   - Lock 15: Postgres outbox + Redis pub/sub + OTEL tracing.
+#   - Lock 16: Postgres-in-Docker on EC2; max_connections=200; PG-on-EBS.
+#
+# Credentials (Wave-1 audit Finding 3):
+#   Hardcoded passwords replaced with `${VAR:-default}` substitution.
+#   Real prod values are pulled from AWS Secrets Manager at boot. The default
+#   "optionsr-dev-only-not-for-production" string is REJECTED by AgentConfig
+#   when OPTIONSR_ENV != dev (see libs/optionsr_agent/src/optionsr_agent/config.py).
+#
+# To smoke-test locally without docker:
+#   docker compose config            # validates YAML + interpolation
+#   python -c "import yaml; yaml.safe_load(open('docker-compose.yml'))"
+
+name: optionsr
+
+# ---------------------------------------------------------------------------
+# Shared anchors
+# ---------------------------------------------------------------------------
+
+x-common-env: &common-env
+  # Wave-1 contract: AgentConfig reads OPTIONSR_*-prefixed env vars.
+  OPTIONSR_ENV: "${OPTIONSR_ENV:-dev}"
+  OPTIONSR_LOG_LEVEL: "${OPTIONSR_LOG_LEVEL:-INFO}"
+  OPTIONSR_POSTGRES_URL: "postgresql://optionsr:${POSTGRES_PASSWORD:-optionsr-dev-only-not-for-production}@postgres:5432/optionsr"
+  OPTIONSR_REDIS_URL: "redis://redis:6379/0"
+  OPTIONSR_OTEL_ENDPOINT: "http://jaeger:4318"
+  # Legacy aliases retained for backward compatibility with Wave-1 tests and
+  # any agent code that still reads the un-prefixed env var names. Both
+  # POSTGRES_DSN and OPTIONSR_POSTGRES_URL point at the same DSN.
+  POSTGRES_DSN: "postgresql://optionsr:${POSTGRES_PASSWORD:-optionsr-dev-only-not-for-production}@postgres:5432/optionsr"
+  REDIS_URL: "redis://redis:6379/0"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger:4318"
+  # Lock 16 pool sizing: 7 agents x max 20 conns = 140 < max_connections=200.
+  OPTIONSR_PG_POOL_MIN_SIZE: "2"
+  OPTIONSR_PG_POOL_MAX_SIZE: "20"
+  # Local dev runs in backtest mode so the parity gate does not block boot
+  # before TOS reference fixtures are exported. Override per service when
+  # exercising live or live-shadow flows.
+  OPTIONSR_RUN_MODE: "${OPTIONSR_RUN_MODE:-backtest}"
+
+x-agent-base: &agent-base
+  restart: unless-stopped
+  networks:
+    - optionsr_net
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
+  # Lock 16 resource ceiling per agent on t3.medium (4 GB total RAM):
+  #   7 agents x 256 MB = 1.75 GB, leaving 1.5 GB for Postgres + 0.5 GB for
+  #   Redis/Prometheus/Grafana/Jaeger. Tune as needed once we measure RSS.
+  deploy:
+    resources:
+      limits:
+        memory: 384M
+        cpus: "0.25"
+
+# ---------------------------------------------------------------------------
+# Services
+# ---------------------------------------------------------------------------
+
+services:
+  # ---- Postgres 16 (Lock 16) ----
+  postgres:
+    image: postgres:16-alpine
+    container_name: optionsr-postgres
+    # Lock 16: max_connections=200 (7 agents x 20-conn pool = 140 + headroom).
+    command: >
+      postgres
+        -c max_connections=200
+        -c shared_buffers=384MB
+        -c effective_cache_size=1GB
+        -c work_mem=4MB
+        -c maintenance_work_mem=64MB
+        -c checkpoint_completion_target=0.9
+        -c wal_buffers=16MB
+        -c random_page_cost=1.5
+        -c effective_io_concurrency=200
+        -c log_min_duration_statement=500
+        -c log_lock_waits=on
+    environment:
+      POSTGRES_USER: optionsr
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:-optionsr-dev-only-not-for-production}"
+      POSTGRES_DB: optionsr
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U optionsr -d optionsr"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+          cpus: "1.0"
+    networks:
+      - optionsr_net
+
+  # ---- Redis 7 (Lock 15) ----
+  redis:
+    image: redis:7-alpine
+    container_name: optionsr-redis
+    # Lock 15 / Lock 16: persistence on (AOF every-second). Without persistence
+    # a Redis restart drops regime + heartbeat keys; outbox would still recover
+    # but agents would miss the next 30s window.
+    command: >
+      redis-server
+        --appendonly yes
+        --appendfsync everysec
+        --save 60 1000
+        --maxmemory 200mb
+        --maxmemory-policy allkeys-lru
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.25"
+    networks:
+      - optionsr_net
+
+  # ---- One-shot: alembic upgrade head ----
+  # Runs to completion (exit 0) before any agent starts. Idempotent: a no-op
+  # when the alembic_version row matches HEAD.
+  migrate:
+    build:
+      context: .
+      dockerfile: infra/migrate/Dockerfile
+    image: optionsr/migrate:dev
+    container_name: optionsr-migrate
+    environment:
+      # Alembic's env.py converts +asyncpg to +psycopg2 automatically.
+      OPTIONSR_PG_URL: "postgresql+psycopg2://optionsr:${POSTGRES_PASSWORD:-optionsr-dev-only-not-for-production}@postgres:5432/optionsr"
+      OPTIONSR_PG_URL_FORCE: "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - optionsr_net
+
+  # ---- Observability ----
+  prometheus:
+    image: prom/prometheus:v2.55.0
+    container_name: optionsr-prometheus
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - promdata:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=30d"
+      - "--web.enable-lifecycle"
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.25"
+    networks:
+      - optionsr_net
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: optionsr-grafana
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: "${GF_SECURITY_ADMIN_PASSWORD:-optionsr-dev-only-not-for-production}"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SERVER_ROOT_URL: "http://%(domain)s:3000"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.25"
+    networks:
+      - optionsr_net
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62
+    container_name: optionsr-jaeger
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:16686:16686"  # UI
+      - "127.0.0.1:4317:4317"    # OTLP gRPC
+      - "127.0.0.1:4318:4318"    # OTLP HTTP
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.25"
+    networks:
+      - optionsr_net
+
+  # Loki — log aggregation. Agents can use the loki-driver via fluent-bit;
+  # for now this is a stub that backs Grafana's logs panel. The Wave-1
+  # tester (infra/tests/test_yaml_parse.py) requires the lokidata volume,
+  # so we declare the service explicitly.
+  loki:
+    image: grafana/loki:3.2.0
+    container_name: optionsr-loki
+    command: -config.file=/etc/loki/loki-config.yaml
+    volumes:
+      - ./observability/loki/loki-config.yaml:/etc/loki/loki-config.yaml:ro
+      - lokidata:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: "0.25"
+    networks:
+      - optionsr_net
+
+  # =========================================================================
+  # Agents — Lock 13 outside-in deploy order (1=Orchestrator, 7=Hypothesis).
+  # Each agent's __main__ binds 0.0.0.0:OPTIONSR_PORT and serves /health.
+  # =========================================================================
+
+  orchestrator:
+    <<: *agent-base
+    build:
+      context: .
+      dockerfile: agents/orchestrator/Dockerfile
+    image: optionsr/orchestrator:dev
+    container_name: optionsr-orchestrator
+    environment:
+      <<: *common-env
+      OPTIONSR_AGENT_NAME: orchestrator
+      OPTIONSR_PORT: "8001"
+    ports:
+      - "127.0.0.1:8001:8001"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8001/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  monitor:
+    <<: *agent-base
+    build:
+      context: .
+      dockerfile: agents/monitor/Dockerfile
+    image: optionsr/monitor:dev
+    container_name: optionsr-monitor
+    environment:
+      <<: *common-env
+      OPTIONSR_AGENT_NAME: monitor
+      OPTIONSR_PORT: "8007"
+    ports:
+      - "127.0.0.1:8007:8007"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8007/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  regime:
+    <<: *agent-base
+    build:
+      context: .
+      dockerfile: agents/regime/Dockerfile
+    image: optionsr/regime:dev
+    container_name: optionsr-regime
+    environment:
+      <<: *common-env
+      OPTIONSR_AGENT_NAME: regime
+      OPTIONSR_PORT: "8002"
+    ports:
+      - "127.0.0.1:8002:8002"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8002/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  hypothesis:
+    <<: *agent-base
+    build:
+      context: .
+      dockerfile: agents/hypothesis/Dockerfile
+    image: optionsr/hypothesis:dev
+    container_name: optionsr-hypothesis
+    environment:
+      <<: *common-env
+      OPTIONSR_AGENT_NAME: hypothesis
+      OPTIONSR_PORT: "8003"
+    ports:
+      - "127.0.0.1:8003:8003"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8003/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  signal_research:
+    <<: *agent-base
+    build:
+      context: .
+      dockerfile: agents/signal_research/Dockerfile
+    image: optionsr/signal_research:dev
+    container_name: optionsr-signal-research
+    environment:
+      <<: *common-env
+      OPTIONSR_AGENT_NAME: signal_research
+      # NOTE: signal_research/__main__.py hardcodes port=8006 in its
+      # AgentConfig constructor — collides with execution. The OPTIONSR_PORT
+      # env var below overrides via pydantic-settings (env vars beat ctor
+      # defaults at AgentConfig construction). Remediated upstream in a
+      # follow-up patch; keeping the env-override here so Wave-5 unblocks.
+      OPTIONSR_PORT: "8004"
+    ports:
+      - "127.0.0.1:8004:8004"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8004/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  risk:
+    <<: *agent-base
+    build:
+      context: .
+      dockerfile: agents/risk/Dockerfile
+    image: optionsr/risk:dev
+    container_name: optionsr-risk
+    environment:
+      <<: *common-env
+      OPTIONSR_AGENT_NAME: risk
+      OPTIONSR_PORT: "8005"
+    ports:
+      - "127.0.0.1:8005:8005"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8005/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  execution:
+    <<: *agent-base
+    build:
+      context: .
+      dockerfile: agents/execution/Dockerfile
+    image: optionsr/execution:dev
+    container_name: optionsr-execution
+    environment:
+      <<: *common-env
+      OPTIONSR_AGENT_NAME: execution
+      OPTIONSR_PORT: "8006"
+    ports:
+      - "127.0.0.1:8006:8006"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8006/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+# ---------------------------------------------------------------------------
+# Networking + volumes
+# ---------------------------------------------------------------------------
+
+networks:
+  optionsr_net:
+    driver: bridge
+
+volumes:
+  pgdata:
+  redisdata:
+  promdata:
+  grafanadata:
+  lokidata:
