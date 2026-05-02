@@ -56,3 +56,52 @@ Migration `0006_execution_state.py` (down_revision `0005`) creates:
 ```bash
 uv run pytest agents/execution/tests -q --no-cov
 ```
+
+## How to run live tests
+
+The live IBKR tests exercise the production `IBKRBroker` against Trader
+Workstation (TWS) paper. They are skipped by default and only run when
+`IBKR_LIVE_TEST=1` is set.
+
+Steps:
+
+1. Install the IBKR optional extra so `ib_async` is available:
+
+   ```bash
+   uv pip install -e "agents/execution[ibkr]"
+   ```
+
+2. Start TWS, log in to the paper account, and enable the API:
+
+   - Configure -> API -> Settings:
+     - Enable ActiveX and Socket Clients
+     - Socket port: 7497 (paper)
+     - Allow connections from localhost only
+     - Read-Only API: off (we need to place and cancel orders)
+   - Approve the API connection prompt the first time the test connects.
+
+3. Export the env vars:
+
+   ```bash
+   export IBKR_LIVE_TEST=1
+   export IBKR_HOST=127.0.0.1
+   export IBKR_PORT=7497
+   export IBKR_CLIENT_ID=77
+   ```
+
+4. Run the live smoke (single-leg far-OTM put, submit then cancel):
+
+   ```bash
+   uv run pytest agents/execution/tests/integration/test_ibkr_broker_live.py -m live_ibkr -q --no-cov
+   ```
+
+5. Run the Sleeve A end-to-end paper trade (full ExecutionAgent, two-leg
+   debit spread):
+
+   ```bash
+   uv run pytest agents/execution/tests/integration/test_sleeve_a_paper_e2e.py -m live_ibkr_e2e -q --no-cov
+   ```
+
+If TWS is not running or the connection is refused, both tests skip with a
+descriptive message instead of failing. Document the run timestamps and
+IBKR perm ids in `optionsr_logs/sleeve_a_paper_e2e_<DATE>.md`.

@@ -103,9 +103,20 @@ class ExecutionAgent(BaseAgent):
             self._broker: BrokerProtocol = broker
         elif self.exec_settings.broker_mode == "mock":
             self._broker = MockBroker()
+        elif self.exec_settings.broker_mode == "ib_async":
+            from execution.ibkr_broker import IBKRBroker
+
+            self._broker = IBKRBroker(
+                host=self.exec_settings.ibkr_host,
+                port=self.exec_settings.ibkr_port,
+                client_id=self.exec_settings.ibkr_client_id,
+                account=self.exec_settings.ibkr_account,
+                connect_timeout_s=self.exec_settings.ibkr_connect_timeout_s,
+                order_timeout_s=self.exec_settings.ibkr_order_timeout_s,
+                logger=self.log,
+            )
         else:
-            # Production: ib_async wrapper would be wired here.
-            raise RuntimeError(f"broker_mode={self.exec_settings.broker_mode!r} is not yet wired")
+            raise RuntimeError(f"broker_mode={self.exec_settings.broker_mode!r} is not supported")
         # State
         self.order_book = OrderBook()
         self.slippage_tracker = SlippageTracker(
@@ -129,6 +140,9 @@ class ExecutionAgent(BaseAgent):
 
     async def _startup(self) -> None:
         """Wire outbox + reconciler.  Called from :meth:`run_forever`."""
+        connect = getattr(self._broker, "connect", None)
+        if callable(connect):
+            await connect()
         if self._pg_pool is not None and self._outbox is None:
             self._outbox = OutboxClient(
                 pool=self._pg_pool,
@@ -217,6 +231,10 @@ class ExecutionAgent(BaseAgent):
             task.cancel()
         with contextlib.suppress(asyncio.CancelledError, RuntimeError):
             await asyncio.gather(*self._partial_grace_tasks.values(), return_exceptions=True)
+        disconnect = getattr(self._broker, "disconnect", None)
+        if callable(disconnect):
+            with contextlib.suppress(Exception):
+                await disconnect()
 
     # ------------------------------------------------------------------
     # Supervisor (Wave 2 F-01)
