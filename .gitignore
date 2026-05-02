@@ -216,3 +216,21 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Cockpit
+apps/cockpit/backend/.venv/
+apps/cockpit/backend/static/
+apps/cockpit/backend/.coverage
+apps/cockpit/backend/htmlcov/
+apps/cockpit/frontend/node_modules/
+apps/cockpit/frontend/dist/
+apps/cockpit/frontend/.vite/
+apps/cockpit/frontend/test-results/
+apps/cockpit/frontend/playwright-report/
+
+# Terraform
+**/.terraform/
+**/.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfvars
