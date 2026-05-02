@@ -129,4 +129,4 @@ uv run ruff check libs/optionsr_compute/configs/b3_validation_grid.yaml  # n/a (
 3. **Top alternative (synthetic):** `stop_pct=-75` lifts Sharpe to 1.07 vs locked 0.74. **Not actionable** — substrate artefact.
 4. **Kelly tier:** Quarter-Kelly (unchanged from Locks 7-12). No evidence in this sweep to upgrade or downgrade.
 5. **Correlation with A and B1:** Cannot be measured under synthetic kernel. Architectural expectation: ρ(A, B3) ≤ -0.3, ρ(B1, B3) ≤ 0.2 in absolute value.
-6. **PR URL:** to be filled in after `gh pr create`.
+6. **PR URL:** https://github.com/CharlesC63/optionsr-platform/pull/4
