@@ -96,6 +96,10 @@ minversion = "8.0"
 addopts = "-ra -q --strict-markers --cov-report=term-missing --import-mode=importlib"
 testpaths = ["tests", "libs", "agents", "services"]
 asyncio_mode = "auto"
+markers = [
+    "live_ibkr: requires a live IBKR Trader Workstation paper session (env IBKR_LIVE_TEST=1)",
+    "live_ibkr_e2e: full Sleeve A end-to-end paper trade against IBKR (env IBKR_LIVE_TEST=1)",
+]
 
 [tool.coverage.run]
 branch = true

@@ -121,3 +121,38 @@ class ExecutionSettings(BaseSettings):
         ge=10,
         description="Rolling window of fills for slippage statistics",
     )
+
+    # ------------------------------------------------------------------
+    # IBKR (ib_async) connection settings — only consulted when
+    # broker_mode == "ib_async". Kept None/defaulted otherwise so the
+    # mock-only path requires zero IBKR configuration.
+    # ------------------------------------------------------------------
+    ibkr_host: str = Field(
+        default="127.0.0.1",
+        description="Host running Trader Workstation or IB Gateway",
+    )
+    ibkr_port: int = Field(
+        default=7497,
+        ge=1,
+        le=65535,
+        description="Trader Workstation paper port (7497 paper, 7496 live)",
+    )
+    ibkr_client_id: int = Field(
+        default=7,
+        ge=0,
+        description="IBKR API client id (must be unique across concurrent connections)",
+    )
+    ibkr_account: str | None = Field(
+        default=None,
+        description="Optional account override stamped on every order (None lets IBKR pick the default)",
+    )
+    ibkr_connect_timeout_s: float = Field(
+        default=10.0,
+        gt=0,
+        description="Seconds to wait for the initial IBKR connect handshake",
+    )
+    ibkr_order_timeout_s: float = Field(
+        default=30.0,
+        gt=0,
+        description="Seconds to wait for the placeOrder ack from IBKR before emitting TIMEOUT",
+    )
