@@ -1,0 +1,108 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://optionsr.io/schemas/agent_health_report.v1.json",
+  "title": "AgentHealthReport",
+  "description": "Extended health report from any agent to Monitor. Sent once per hour (or on demand when degraded). Contains subsystem health beyond the basic Redis heartbeat TTL check. Monitor uses these for PagerDuty escalation and for the daily reconciliation report.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "trace_id",
+    "schema_version",
+    "emitted_at",
+    "agent_id",
+    "overall_status",
+    "report_date",
+    "report_hour_utc"
+  ],
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "emitted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "agent_id": {
+      "type": "string",
+      "enum": [
+        "orchestrator",
+        "regime",
+        "hypothesis",
+        "signal_research",
+        "risk",
+        "execution",
+        "monitor"
+      ]
+    },
+    "overall_status": {
+      "type": "string",
+      "enum": ["ok", "degraded", "critical", "starting", "stopping"]
+    },
+    "report_date": {
+      "type": "string",
+      "format": "date"
+    },
+    "report_hour_utc": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 23,
+      "description": "UTC hour of this report (0-23)"
+    },
+    "build_version": {
+      "type": ["string", "null"]
+    },
+    "subsystems": {
+      "type": "object",
+      "description": "Per-subsystem health. Keys are subsystem names, values are status objects.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["status"],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["ok", "degraded", "critical", "unavailable"]
+          },
+          "message": { "type": "string" },
+          "last_ok_at": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "postgres_pool_status": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "active_connections": { "type": "integer" },
+        "idle_connections": { "type": "integer" },
+        "max_connections": { "type": "integer" }
+      }
+    },
+    "redis_status": {
+      "type": ["string", "null"],
+      "enum": ["ok", "degraded", "unavailable", null]
+    },
+    "outbox_pending_count": {
+      "type": ["integer", "null"],
+      "description": "Number of unprocessed outbox rows for this agent (backpressure indicator)"
+    },
+    "last_successful_run_at": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "Timestamp of the last successful main loop iteration"
+    },
+    "metrics_summary": {
+      "type": ["object", "null"],
+      "description": "Key Prometheus metrics snapshot for this agent"
+    },
+    "degraded_reasons": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "List of degradation reasons when overall_status is degraded or critical"
+    }
+  }
+}

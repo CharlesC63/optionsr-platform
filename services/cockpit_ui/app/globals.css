@@ -1,0 +1,52 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background-color: #171614;
+  color: #cdccca;
+  /* 16px body floor */
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Tabular numbers for all financial values per design-foundations */
+.tabular-nums,
+[data-tabular] {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Monospace utility for prices, strikes, contract symbols */
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Focus ring — WCAG AA compliant against #171614 */
+*:focus-visible {
+  outline: 2px solid #4f98a3;
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Subtle scrollbar */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: #171614;
+}
+::-webkit-scrollbar-thumb {
+  background: #393836;
+  border-radius: 5px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #5a5957;
+}

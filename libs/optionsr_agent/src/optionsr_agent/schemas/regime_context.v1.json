@@ -1,0 +1,133 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://optionsr.io/schemas/regime_context.v1.json",
+  "title": "RegimeContext",
+  "description": "Per-snapshot regime context written by the Regime Agent. This is the canonical superset payload emitted to the durable outbox AND serialized to the Redis context:current key (TTL=300s during RTH, longer off-hours). Risk and Execution agents consume the subset (is_stressed_intraday, regime_override, effective_sizing_scalar) from context:current at fill-acceptance time. The Wave-3 execution_context_update.v1 schema remains the on-the-wire intraday-stress contract; this schema is the snapshot-shaped equivalent that adds the high-level regime_label, the per-sleeve allocation_overrides (Lock 12), and the input feature snapshot for full audit replay.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "trace_id",
+    "schema_version",
+    "emitted_at",
+    "snapshot_ts",
+    "snapshot_kind",
+    "regime_label",
+    "is_stressed_intraday",
+    "effective_sizing_scalar",
+    "allocation_overrides",
+    "halt_zero_dte"
+  ],
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "schema_version": {
+      "type": "integer",
+      "enum": [1]
+    },
+    "emitted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "snapshot_ts": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Bar close timestamp the classification was computed for (RFC3339 UTC)."
+    },
+    "snapshot_kind": {
+      "type": "string",
+      "enum": ["daily", "intraday", "rth_minute", "off_hours_5min"],
+      "description": "Cadence under which this snapshot was generated."
+    },
+    "regime_label": {
+      "type": "string",
+      "enum": ["risk_on_low_vol", "risk_on_high_vol", "risk_off", "crisis"],
+      "description": "High-level regime classification per the four-band rubric."
+    },
+    "prior_regime_label": {
+      "type": ["string", "null"],
+      "enum": ["risk_on_low_vol", "risk_on_high_vol", "risk_off", "crisis", null]
+    },
+    "transitioned": {
+      "type": "boolean",
+      "description": "True iff regime_label != prior_regime_label."
+    },
+    "vol_level": {
+      "type": "string",
+      "enum": ["low", "normal", "elevated", "extreme"]
+    },
+    "term_structure": {
+      "type": "string",
+      "enum": ["contango", "flat", "backwardation", "unknown"]
+    },
+    "breadth_band": {
+      "type": "string",
+      "enum": ["expanding", "neutral", "contracting", "unknown"]
+    },
+    "vix_spot": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9]+\\.[0-9]{2,4}$"
+    },
+    "vvix_spot": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9]+\\.[0-9]{2,4}$"
+    },
+    "es_level": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9]+\\.[0-9]{2,4}$"
+    },
+    "vix_term_slope": {
+      "type": ["string", "null"],
+      "pattern": "^-?[0-9]+\\.[0-9]{2,6}$"
+    },
+    "breadth_ratio": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9]+\\.[0-9]{2,4}$"
+    },
+    "rv_20d": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9]+\\.[0-9]{2,6}$"
+    },
+    "rv_60d": {
+      "type": ["string", "null"],
+      "pattern": "^[0-9]+\\.[0-9]{2,6}$"
+    },
+    "spx_1min_return": {
+      "type": ["string", "null"],
+      "pattern": "^-?[0-9]+\\.[0-9]{4,6}$"
+    },
+    "news_sentiment": {
+      "type": ["string", "null"],
+      "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+      "description": "Optional news sentiment z-score from news_headlines (null if unavailable)."
+    },
+    "is_stressed_intraday": {
+      "type": "boolean",
+      "description": "True when fills should be rejected (mirrors execution_context_update.v1)."
+    },
+    "regime_override": {
+      "type": ["string", "null"],
+      "enum": ["none", "vix_spike", "gap_down_2pct", "circuit_halt", "news_halt", null]
+    },
+    "effective_sizing_scalar": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]{2,4}$"
+    },
+    "halt_zero_dte": {
+      "type": "boolean",
+      "description": "True under crisis regime — 0DTE sleeve must halt new entries."
+    },
+    "allocation_overrides": {
+      "type": "object",
+      "description": "Per-sleeve Kelly-multiplier overrides (Lock 12). Keys are sleeve_ids; values are decimal-string multipliers in [0.0, 2.0]. Empty object means no override (1.00x baseline).",
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[0-9]+\\.[0-9]{2,4}$"
+      }
+    },
+    "stress_reason": {
+      "type": ["string", "null"]
+    }
+  }
+}

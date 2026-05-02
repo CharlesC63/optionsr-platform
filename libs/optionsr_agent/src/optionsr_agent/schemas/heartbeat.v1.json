@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://optionsr.io/schemas/heartbeat.v1.json",
+  "title": "Heartbeat",
+  "description": "Per-agent liveness heartbeat. Written to Redis heartbeat:{agent_id} (TTL 30s) by HeartbeatMixin. Also published to agent_outbox for Monitor audit trail.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "trace_id",
+    "schema_version",
+    "emitted_at",
+    "agent_id",
+    "status"
+  ],
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUID4 trace identifier for OTEL propagation"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1,
+      "description": "Schema version integer — always 1 for v1 schemas"
+    },
+    "emitted_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "RFC3339 UTC timestamp of emission"
+    },
+    "agent_id": {
+      "type": "string",
+      "enum": [
+        "orchestrator",
+        "regime",
+        "hypothesis",
+        "signal_research",
+        "risk",
+        "execution",
+        "monitor"
+      ],
+      "description": "Agent slug identifier"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["ok", "degraded", "starting", "stopping"],
+      "description": "Agent health status"
+    },
+    "build_version": {
+      "type": "string",
+      "description": "Optional semver build version e.g. '0.1.0'"
+    },
+    "last_activity_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Timestamp of last meaningful work performed"
+    },
+    "degraded_reason": {
+      "type": "string",
+      "description": "Human-readable reason when status is degraded"
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "__inputs": [],
+  "__requires": [
+    {
+      "type": "grafana",
+      "id": "grafana",
+      "name": "Grafana",
+      "version": "11.0.0"
+    },
+    {
+      "type": "datasource",
+      "id": "prometheus",
+      "name": "Prometheus",
+      "version": "1.0.0"
+    }
+  ],
+  "annotations": {
+    "list": []
+  },
+  "description": "OptionsR agent health overview. Placeholder — Lead Quant will populate panels after agents are live. See Master Plan §3.10 (O01).",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 3, "w": 24, "x": 0, "y": 0 },
+      "id": 1,
+      "options": {
+        "content": "# OptionsR Agent Health Dashboard\n\n**Placeholder** — Lead Quant populates panels after agent images are built (Wave 2–4).\n\nSee: `optionsr_logs/decisions/2026-05-01_locks_13_to_15_autonomy.md` Lock 13 for deploy order.",
+        "mode": "markdown"
+      },
+      "title": "Status",
+      "type": "text"
+    }
+  ],
+  "schemaVersion": 39,
+  "tags": ["optionsr", "agents"],
+  "templating": { "list": [] },
+  "time": { "from": "now-1h", "to": "now" },
+  "timepicker": {},
+  "timezone": "browser",
+  "title": "OptionsR — Agent Overview",
+  "uid": "optionsr-agents-overview",
+  "version": 1
+}

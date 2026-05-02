@@ -1,0 +1,106 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://optionsr.io/schemas/hypothesis_proposal.v1.json",
+  "title": "HypothesisProposal",
+  "description": "Hypothesis Agent submits a new testable hypothesis to Signal Research for implementation. Contains the full hypothesis spec including lookback set, ensemble method, and validation requirements. The trace_id on this message is the origin trace for all downstream signal research work derived from it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "trace_id",
+    "schema_version",
+    "emitted_at",
+    "hypothesis_id",
+    "title",
+    "description",
+    "sleeve_id",
+    "signal_family",
+    "lookback_set",
+    "ensemble_method",
+    "entry_conditions",
+    "exit_conditions",
+    "uw_filter_only_confirmed",
+    "multi_lookback_confirmed"
+  ],
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUID4 — origin trace for all work derived from this hypothesis"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "emitted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "hypothesis_id": {
+      "type": "string",
+      "pattern": "^hyp_[0-9]{8}_[0-9]{3,6}$",
+      "description": "Unique hypothesis ID e.g. 'hyp_20260501_001'"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 200,
+      "description": "Short title for the hypothesis"
+    },
+    "description": {
+      "type": "string",
+      "description": "Full hypothesis description including economic rationale"
+    },
+    "sleeve_id": {
+      "type": "string",
+      "description": "Target sleeve e.g. 'A','B3','D','MR','A2','I39','I78','0DTE','QB','M'"
+    },
+    "signal_family": {
+      "type": "string",
+      "enum": ["trend", "mean_reversion", "premium_collection", "intraday", "0dte", "macro_overlay"],
+      "description": "Signal family classification"
+    },
+    "lookback_set": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 1 },
+      "minItems": 2,
+      "description": "Array of lookback periods in the appropriate unit (trading days for daily, minutes for intraday)"
+    },
+    "ensemble_method": {
+      "type": "string",
+      "enum": ["equal_weight", "inverse_variance", "rank_vote", "xgboost_stack"],
+      "description": "Default: equal_weight. Alternative methods require ablation study showing OOS improvement."
+    },
+    "entry_conditions": {
+      "type": "object",
+      "description": "Structured description of entry preconditions. Free-form object — Signal Research interprets."
+    },
+    "exit_conditions": {
+      "type": "object",
+      "description": "Structured description of exit conditions including triple-barrier spec."
+    },
+    "regime_preconditions": {
+      "type": ["object", "null"],
+      "description": "Required regime tuple for this signal to activate. Dict-match against regime_update fields."
+    },
+    "uw_filter_only_confirmed": {
+      "type": "boolean",
+      "description": "Hypothesis Agent attests: no UW endpoint is the primary generator. Must be true."
+    },
+    "multi_lookback_confirmed": {
+      "type": "boolean",
+      "description": "Hypothesis Agent attests: lookback_set has >= 2 elements and ensemble method is specified. Must be true."
+    },
+    "validation_gates_required": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["gate_is", "gate_oos", "gate_holdout", "gate_cpcv", "gate_dsr", "gate_pbo", "gate_walkforward", "gate_ensemble"]
+      },
+      "description": "Which of the 8 validation gates are required for this hypothesis to become live"
+    },
+    "llm_reasoning": {
+      "type": ["string", "null"],
+      "description": "Optional: LLM-generated reasoning for the hypothesis (for audit trail)"
+    }
+  }
+}
