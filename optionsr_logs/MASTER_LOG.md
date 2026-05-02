@@ -69,3 +69,51 @@ edits to old ones. Read this in full at the start of every session.
 - `uv run mypy libs/optionsr_compute libs/optionsr_data` -> no issues
 - `terraform fmt` + `terraform validate` on `infra/environments/dev/` -> pass
 - Local smoke sweep with 4 jobs returned a populated DataFrame and an evaluated `GateResult`
+
+## 2026-05-02 08:15 EDT — Sleeve 0DTE complete (fail-closed)
+
+Branch: `feat/sleeve-0dte-research` (off `feat/modal-compute-infra`).
+4,665 jobs (311 × 3 × 5). Substrate verdict: **0 / 311 pass on synthetic kernel — paper promotion BLOCKED. Correct.**
+
+### DEDICATED 0DTE caps (NOT §2.7 short-prem carve-out)
+
+```
+SLEEVE_0DTE_MAX_DD_CEILING       = 0.12   # 12% — vs 18% short-prem carve-out
+NOTIONAL_RISK_CAP_PER_DAY        = 0.010  # 1.0%/day — half of short-prem 1.5%
+ASSIGNMENT_RISK_BPS              = 20.0   # higher than I39 (15.0) — pin/late-settle on cash-settled SPX
+AUTO_LIQUIDATE_BPS               = 8.0    # broker force-flatten in last 30m before close
+GAMMA_TAIL_BPS                   = 12.0   # adverse-fill cost in gamma-blow cone
+HIT_RATE_FLOOR                   = 0.65   # premium-seller floor + 0DTE-specific tail premium
+PROFIT_FACTOR_FLOOR              = 1.40
+SHARPE_FLOOR                     = 1.20
+MIN_TRADES_FLOOR                 = 250    # short-cycle stat power requirement
+TIME_STOP_HARD_ET                = "15:30"
+DEFENSIVE_SIGMA                  = 1.5
+ENTRY_WINDOWS_ET                 = ("09:45-10:15", "12:00-12:30", "14:00-14:30")
+```
+
+### Data acquisition path — explicit and production-ready
+
+Source: ThetaData OPTION.PRO bundle (already on Charles's subscription).
+
+| Purpose | Endpoint | Tier |
+|---------|----------|------|
+| SPX/SPXW/SPY 1-min option quote tape | `/v2/hist/option/quote` | OPTION.PRO |
+| 0DTE expiration calendar | `/v2/list/expirations` | OPTION.PRO |
+| VIX9D + VIX intraday spot | `/v2/hist/index/eod` | INDEX.FREE |
+| SPX cash-settled spot | `/v2/hist/index/eod` | INDEX.FREE |
+
+Intraday roll-up cadence: 1-min bars → entry-window slices via `slice_entry_windows` at the three discretised windows. VIX term-structure ratio (VIX9D/VIX) computed at each window open via `vix_term_ratio_at`. Mode flag (`mode="thetadata"` vs `"synthetic"`) flips on the live REST path in Wave G — no downstream code changes because the schema is bit-compatible (`INTRADAY_SCHEMA`).
+
+Synthetic fallback used for the substrate run; live path raises a clean `RuntimeError` when `THETADATA_TOKEN` is missing so callers degrade explicitly.
+
+### Files added
+
+- `libs/optionsr_compute/src/optionsr_compute/sleeves/{__init__,sleeve_0dte}.py` (198 stmts, 94 branches, 100% coverage)
+- `libs/optionsr_compute/src/optionsr_compute/data/{__init__,spx_intraday_loader}.py` (115 stmts, 26 branches, 100% coverage)
+- `libs/optionsr_compute/scripts/run_sleeve_0dte_research.py`
+- `libs/optionsr_compute/tests/test_sleeve_0dte.py` (74 tests)
+- `libs/optionsr_compute/tests/test_spx_intraday_loader.py` (19 tests)
+- `optionsr_logs/sleeve_0dte_research_2026-05-02.md`
+
+Post-Wave-G real-kernel re-sweep required against actual ThetaData OPTION.PRO 1-min option-tape. Do NOT modify the locked constants.
