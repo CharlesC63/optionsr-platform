@@ -148,9 +148,15 @@ def _real_fold(
     fold_start, fold_end = fold
     reader = _build_reader()
     bars = reader.load_bars(symbol, fold_start, fold_end)
-    # Chains are loaded lazily inside the sleeve runner — fetch only the
-    # last asof_date here to keep the default kernel cheap.
-    chains_last = reader.load_chains(symbol, fold_end) if not bars.empty else None
+    # Per-sleeve runners that walk the fold day-by-day need the full
+    # chain range; the default fallback only needs the underlying.
+    chains: pd.DataFrame | None = None
+    if not bars.empty:
+        loader = getattr(reader, "load_chains_range", None)
+        if callable(loader):
+            chains = loader(symbol, fold_start, fold_end)
+        else:
+            chains = reader.load_chains(symbol, fold_end)
 
     runner = _resolve_sleeve_runner(sleeve)
     result = runner(
@@ -159,7 +165,7 @@ def _real_fold(
         params=params,
         fold=fold,
         bars=bars,
-        chains=chains_last,
+        chains=chains,
     )
     return dict(result)
 
@@ -175,23 +181,34 @@ def _build_reader() -> Any:
 def _resolve_sleeve_runner(sleeve: str) -> Any:
     """Return the per-sleeve ``run_one_fold`` callable when present.
 
-    Looks for ``optionsr_hypothesis.sleeves.{sleeve}.run_one_fold``. Each
-    sleeve module owns its entry/exit logic; the kernel here only does
-    data plumbing. Falls back to :func:`_default_run_one_fold` so the
-    substrate stays operable for sleeves that have not yet wired a
-    real-kernel runner.
+    Resolution order:
+
+    1. ``optionsr_hypothesis.sleeves.sleeve_{candidate}`` — the
+       research-side runner module (preferred when present so the
+       live scanner module at ``optionsr_hypothesis.sleeves.{candidate}``
+       stays untouched).
+    2. ``optionsr_hypothesis.sleeves.{candidate}`` — fallback for
+       sleeves whose runner lives alongside the live scanner.
+    3. :func:`_default_run_one_fold` — generic momentum-on-underlying
+       runner that exercises the data path without sleeve-specific
+       semantics.
+
+    Each runner owns its entry/exit logic; the kernel here only does
+    data plumbing.
     """
 
     candidate = sleeve.lower().replace("-", "_")
-    try:
-        mod = __import__(
-            f"optionsr_hypothesis.sleeves.{candidate}", fromlist=["run_one_fold"]
-        )
+    for mod_name in (
+        f"optionsr_hypothesis.sleeves.sleeve_{candidate}",
+        f"optionsr_hypothesis.sleeves.{candidate}",
+    ):
+        try:
+            mod = __import__(mod_name, fromlist=["run_one_fold"])
+        except ImportError:
+            continue
         runner = getattr(mod, "run_one_fold", None)
         if callable(runner):
             return runner
-    except ImportError:
-        pass
     return _default_run_one_fold
 
 
