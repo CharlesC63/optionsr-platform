@@ -124,6 +124,10 @@ def _compute_max_dd(returns: Sequence[float]) -> float:
 def _register_backtest_function() -> Any:
     """Decorate :func:`_backtest_kernel` with the Modal function decorator.
 
+    The decorated function is exposed at module top level as
+    :data:`backtest_one` so :func:`modal.Function.from_name` can resolve it
+    by the stable name ``"backtest_one"`` after deploy.
+
     Returns a Modal :class:`Function` reference, or ``None`` when Modal is
     unavailable (so import remains side-effect-free for tooling).
     """
@@ -137,22 +141,15 @@ def _register_backtest_function() -> Any:
     if scratch_volume is not None:
         volumes[SCRATCH_MOUNT] = scratch_volume
 
-    @app.function(  # type: ignore[misc]
+    decorator = app.function(
         timeout=600,
         cpu=2,
         memory=4096,
         volumes=volumes,
         serialized=True,
+        name="backtest_one",
     )
-    def backtest_one(
-        symbol: str,
-        sleeve: str,
-        params: dict[str, Any],
-        fold: tuple[str, str],
-    ) -> dict[str, Any]:
-        return _backtest_kernel(symbol, sleeve, params, fold)
-
-    return backtest_one
+    return decorator(_backtest_kernel)
 
 
 backtest_one: Any = _register_backtest_function()
