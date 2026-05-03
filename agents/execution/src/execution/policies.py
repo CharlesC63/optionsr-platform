@@ -156,3 +156,12 @@ class ExecutionSettings(BaseSettings):
         gt=0,
         description="Seconds to wait for the placeOrder ack from IBKR before emitting TIMEOUT",
     )
+    ibkr_is_paper: bool = Field(
+        default=True,
+        description=(
+            "Paper-mode safety flag. When True (default), IBKRBroker refuses "
+            "to place orders unless connected to a paper account. When False, "
+            "the OPTIONSR_LIVE=true environment variable MUST also be set "
+            "(belt-and-suspenders) before any live order is allowed."
+        ),
+    )

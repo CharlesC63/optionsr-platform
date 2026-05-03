@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 from execution.broker import BrokerEventType, LegSpec, OrderAction, OrderRequest
-from execution.ibkr_broker import IBKRBroker
+from execution.ibkr_broker import IBKRBroker, LiveTradingNotAuthorizedError
 from factories import make_legs, make_order_request
 
 # ---------------------------------------------------------------------------
@@ -577,3 +577,276 @@ class TestDisconnectedSurfaces:
         ev = await broker.poll_event()
         assert ev is not None and ev.event_type is BrokerEventType.TIMEOUT
         assert ev.order_id == order_id
+
+
+# ---------------------------------------------------------------------------
+# Live-mode safety gate (B5Q2)
+# ---------------------------------------------------------------------------
+
+
+class TestLiveTradingSafetyGate:
+    """The hard belt-and-suspenders gate that protects against accidental live
+    trading. Both ``ibkr_is_paper=False`` AND ``OPTIONSR_LIVE=true`` must hold
+    before any ``place_order`` is allowed to flow through to IBKR.
+    """
+
+    @pytest.mark.asyncio
+    async def test_paper_mode_default_allows_orders(
+        self,
+        fake_ib_async: _FakeIBAsyncModule,
+    ) -> None:
+        b = IBKRBroker(is_paper=True)
+        legs = await b.qualify_contracts(make_legs())
+        req = OrderRequest(
+            trade_id="t-paper",
+            underlying="SPY",
+            action=OrderAction.BUY,
+            quantity=1,
+            limit_price="1.00",
+            legs=tuple(legs),
+        )
+        # Should not raise.
+        order_id = await b.place_order(req)
+        assert order_id
+
+    @pytest.mark.asyncio
+    async def test_live_mode_without_env_var_refuses(
+        self,
+        fake_ib_async: _FakeIBAsyncModule,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.delenv("OPTIONSR_LIVE", raising=False)
+        b = IBKRBroker(is_paper=False)
+        legs = await b.qualify_contracts(make_legs())
+        req = OrderRequest(
+            trade_id="t-live-deny",
+            underlying="SPY",
+            action=OrderAction.BUY,
+            quantity=1,
+            limit_price="1.00",
+            legs=tuple(legs),
+        )
+        with pytest.raises(LiveTradingNotAuthorizedError):
+            await b.place_order(req)
+
+    @pytest.mark.asyncio
+    async def test_live_mode_with_wrong_env_value_refuses(
+        self,
+        fake_ib_async: _FakeIBAsyncModule,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setenv("OPTIONSR_LIVE", "1")  # not "true"
+        b = IBKRBroker(is_paper=False)
+        legs = await b.qualify_contracts(make_legs())
+        req = OrderRequest(
+            trade_id="t-live-wrong-val",
+            underlying="SPY",
+            action=OrderAction.BUY,
+            quantity=1,
+            limit_price="1.00",
+            legs=tuple(legs),
+        )
+        with pytest.raises(LiveTradingNotAuthorizedError):
+            await b.place_order(req)
+
+    @pytest.mark.asyncio
+    async def test_live_mode_with_explicit_optionsr_live_true_allows(
+        self,
+        fake_ib_async: _FakeIBAsyncModule,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setenv("OPTIONSR_LIVE", "true")
+        b = IBKRBroker(is_paper=False)
+        legs = await b.qualify_contracts(make_legs())
+        req = OrderRequest(
+            trade_id="t-live-allow",
+            underlying="SPY",
+            action=OrderAction.BUY,
+            quantity=1,
+            limit_price="1.00",
+            legs=tuple(legs),
+        )
+        # Should succeed.
+        order_id = await b.place_order(req)
+        assert order_id
+
+    @pytest.mark.asyncio
+    async def test_live_mode_env_value_case_insensitive(
+        self,
+        fake_ib_async: _FakeIBAsyncModule,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setenv("OPTIONSR_LIVE", "TRUE")
+        b = IBKRBroker(is_paper=False)
+        legs = await b.qualify_contracts(make_legs())
+        req = OrderRequest(
+            trade_id="t-live-case",
+            underlying="SPY",
+            action=OrderAction.BUY,
+            quantity=1,
+            limit_price="1.00",
+            legs=tuple(legs),
+        )
+        order_id = await b.place_order(req)
+        assert order_id
+
+
+# ---------------------------------------------------------------------------
+# modify_order / get_order_status / get_fills_since (B5Q2)
+# ---------------------------------------------------------------------------
+
+
+class TestModifyOrder:
+    @pytest.mark.asyncio
+    async def test_modify_price_replaces_via_place_order(
+        self,
+        broker: IBKRBroker,
+    ) -> None:
+        legs = await broker.qualify_contracts(make_legs())
+        req = OrderRequest(
+            trade_id="t-mod-price",
+            underlying="SPY",
+            action=OrderAction.BUY,
+            quantity=1,
+            limit_price="1.00",
+            legs=tuple(legs),
+        )
+        order_id = await broker.place_order(req)
+        await broker.modify_order(order_id, limit_price="1.20")
+        ib = _ib_of(broker)
+        # placeOrder is called twice on the same trade — initial submit + modify.
+        assert len(ib.placed) == 2
+        assert ib.placed[-1].order.lmtPrice == pytest.approx(1.20)
+
+    @pytest.mark.asyncio
+    async def test_modify_quantity_only(self, broker: IBKRBroker) -> None:
+        legs = await broker.qualify_contracts(make_legs())
+        req = OrderRequest(
+            trade_id="t-mod-qty",
+            underlying="SPY",
+            action=OrderAction.BUY,
+            quantity=1,
+            limit_price="1.00",
+            legs=tuple(legs),
+        )
+        order_id = await broker.place_order(req)
+        await broker.modify_order(order_id, quantity=5)
+        ib = _ib_of(broker)
+        assert ib.placed[-1].order.totalQuantity == 5
+
+    @pytest.mark.asyncio
+    async def test_modify_unknown_order_id_raises(self, broker: IBKRBroker) -> None:
+        with pytest.raises(KeyError):
+            await broker.modify_order("does-not-exist", limit_price="1.00")
+
+    @pytest.mark.asyncio
+    async def test_modify_with_no_fields_raises(self, broker: IBKRBroker) -> None:
+        legs = await broker.qualify_contracts(make_legs())
+        req = OrderRequest(
+            trade_id="t-mod-empty",
+            underlying="SPY",
+            action=OrderAction.BUY,
+            quantity=1,
+            limit_price="1.00",
+            legs=tuple(legs),
+        )
+        order_id = await broker.place_order(req)
+        with pytest.raises(ValueError):
+            await broker.modify_order(order_id)
+
+    @pytest.mark.asyncio
+    async def test_modify_after_done_is_noop(self, broker: IBKRBroker) -> None:
+        legs = await broker.qualify_contracts(make_legs())
+        req = OrderRequest(
+            trade_id="t-mod-done",
+            underlying="SPY",
+            action=OrderAction.BUY,
+            quantity=1,
+            limit_price="1.00",
+            legs=tuple(legs),
+        )
+        order_id = await broker.place_order(req)
+        ib = _ib_of(broker)
+        ib.placed[0].push_status("Filled", filled=1, remaining=0, avg=1.00)
+        n_placed_before = len(ib.placed)
+        await broker.modify_order(order_id, limit_price="2.00")
+        # No replacement placeOrder happened.
+        assert len(ib.placed) == n_placed_before
+
+
+class TestGetOrderStatus:
+    @pytest.mark.asyncio
+    async def test_get_status_returns_live_fields(self, broker: IBKRBroker) -> None:
+        legs = await broker.qualify_contracts(make_legs())
+        req = OrderRequest(
+            trade_id="t-status",
+            underlying="SPY",
+            action=OrderAction.BUY,
+            quantity=2,
+            limit_price="1.00",
+            legs=tuple(legs),
+        )
+        order_id = await broker.place_order(req)
+        ib = _ib_of(broker)
+        ib.placed[0].push_status("Submitted", filled=0, remaining=2, avg=0.0)
+        snap = await broker.get_order_status(order_id)
+        assert snap["order_id"] == order_id
+        assert snap["trade_id"] == "t-status"
+        assert snap["status"] == "Submitted"
+        assert snap["filled"] == 0
+        assert snap["remaining"] == 2
+        assert snap["is_done"] is False
+
+    @pytest.mark.asyncio
+    async def test_get_status_unknown_order_raises(self, broker: IBKRBroker) -> None:
+        with pytest.raises(KeyError):
+            await broker.get_order_status("does-not-exist")
+
+
+class TestGetFillsSince:
+    @pytest.mark.asyncio
+    async def test_returns_recent_fills_only(self, broker: IBKRBroker) -> None:
+        import datetime
+
+        legs = await broker.qualify_contracts(make_legs())
+        req = OrderRequest(
+            trade_id="t-fills",
+            underlying="SPY",
+            action=OrderAction.BUY,
+            quantity=2,
+            limit_price="1.00",
+            legs=tuple(legs),
+        )
+        order_id = await broker.place_order(req)
+        ib = _ib_of(broker)
+        # Drain SUBMITTED so the queue starts clean.
+        await broker.poll_event()
+        before = datetime.datetime.now(tz=datetime.UTC)
+
+        # First fill: partial, then full.
+        trade = ib.placed[0]
+        trade.fillEvent.emit(trade, object())
+        trade.push_status("Submitted", filled=1, remaining=1, avg=1.00)
+        # Now mark fully filled.
+        trade.push_status("Filled", filled=2, remaining=0, avg=1.05)
+
+        # poll_event drains the queue but record.fills should still hold them
+        for _ in range(5):
+            await broker.poll_event()
+
+        fills = await broker.get_fills_since(before)
+        assert any(e.event_type is BrokerEventType.FILL for e in fills)
+        # Confirm chronological sort.
+        from itertools import pairwise
+
+        for a, b in pairwise(fills):
+            assert a.occurred_at <= b.occurred_at
+        assert all(e.order_id == order_id for e in fills)
+
+    @pytest.mark.asyncio
+    async def test_empty_when_no_fills_after_cutoff(self, broker: IBKRBroker) -> None:
+        import datetime
+
+        future = datetime.datetime.now(tz=datetime.UTC) + datetime.timedelta(hours=1)
+        out = await broker.get_fills_since(future)
+        assert out == []

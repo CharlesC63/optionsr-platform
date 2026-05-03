@@ -25,9 +25,10 @@ from __future__ import annotations
 import asyncio
 import datetime
 import importlib
+import os
 from collections import deque
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 import structlog
@@ -64,9 +65,22 @@ class _OrderRecord:
 
     trade_id: str
     request: OrderRequest
+    contract: Any = None
     submitted_emitted: bool = False
     last_filled: int = 0
     terminal_emitted: bool = False
+    fills: list[BrokerEvent] = field(default_factory=list)
+
+
+class LiveTradingNotAuthorizedError(RuntimeError):
+    """Raised when an order would go to a live account without explicit opt-in.
+
+    The Execution Agent's hard safety gate requires *both* ``ibkr_is_paper=True``
+    in policy *or* the operator setting ``OPTIONSR_LIVE=true`` before any live
+    order is allowed. This belt-and-suspenders check is enforced inside
+    :meth:`IBKRBroker.place_order` so every order submission path —
+    including future callers we haven't yet imagined — must clear it.
+    """
 
 
 class IBKRBroker:
@@ -80,6 +94,7 @@ class IBKRBroker:
         connect_timeout_s: float = 10.0,
         order_timeout_s: float = 30.0,
         account: str | None = None,
+        is_paper: bool = True,
         logger: structlog.stdlib.BoundLogger | None = None,
     ) -> None:
         self._host = host
@@ -88,6 +103,7 @@ class IBKRBroker:
         self._connect_timeout_s = connect_timeout_s
         self._order_timeout_s = order_timeout_s
         self._account = account
+        self._is_paper = is_paper
         self._log = logger if logger is not None else structlog.get_logger("ibkr_broker")
 
         ib_async = importlib.import_module("ib_async")
@@ -228,13 +244,40 @@ class IBKRBroker:
             )
         return out
 
+    def _assert_live_trading_authorized(self) -> None:
+        """Hard safety gate: refuse live orders without belt-and-suspenders opt-in.
+
+        Two conditions must both be met for a live order to proceed:
+
+        1. ``self._is_paper`` is True (configured paper mode), OR
+        2. ``OPTIONSR_LIVE=true`` is set in the environment (operator opt-in).
+
+        Both layers exist so a misconfigured policy file alone cannot push a
+        live order, and an unset env var alone cannot either. The gate fires
+        on every ``place_order`` invocation.
+        """
+        if self._is_paper:
+            return
+        env_flag = os.environ.get("OPTIONSR_LIVE", "").strip().lower()
+        if env_flag != "true":
+            raise LiveTradingNotAuthorizedError(
+                "live trading is not authorized: ibkr_is_paper=False but "
+                "OPTIONSR_LIVE != 'true' in environment. Refusing to place order. "
+                "Set OPTIONSR_LIVE=true explicitly to enable live trading."
+            )
+
     async def place_order(self, req: OrderRequest) -> str:
         """Submit a combo BAG limit order. Returns the IBKR order id as a string."""
+        self._assert_live_trading_authorized()
         contract = self._build_bag_contract(req)
         order = self._build_limit_order(req)
         trade = self._ib.placeOrder(contract, order)
         order_id = str(trade.order.orderId)
-        self._records[order_id] = _OrderRecord(trade_id=req.trade_id, request=req)
+        self._records[order_id] = _OrderRecord(
+            trade_id=req.trade_id,
+            request=req,
+            contract=contract,
+        )
         self._trades[order_id] = trade
         self._wire_trade_handlers(trade)
 
@@ -278,6 +321,87 @@ class IBKRBroker:
         for oid in ids:
             await self.cancel_order(oid)
         return len(ids)
+
+    async def modify_order(
+        self,
+        order_id: str,
+        *,
+        limit_price: str | None = None,
+        quantity: int | None = None,
+    ) -> None:
+        """Modify a working order's limit price and/or quantity.
+
+        ib_async modifies via re-``placeOrder`` of the same ``Order`` object
+        with mutated fields — the IBKR API treats it as a replace-in-place
+        keyed by ``orderId``. Idempotent if the order is no longer working.
+
+        Raises:
+            KeyError: if *order_id* is unknown to this broker instance.
+            ValueError: if neither field is supplied.
+        """
+        if limit_price is None and quantity is None:
+            raise ValueError("modify_order requires at least one of limit_price/quantity")
+        trade = self._trades.get(order_id)
+        record = self._records.get(order_id)
+        if trade is None or record is None:
+            raise KeyError(f"order_id {order_id!r} not known to this broker")
+        if trade.isDone():
+            return
+        order = trade.order
+        contract = record.contract
+        if limit_price is not None:
+            order.lmtPrice = float(limit_price)
+        if quantity is not None:
+            order.totalQuantity = int(quantity)
+        try:
+            self._ib.placeOrder(contract, order)
+        except Exception as exc:  # pragma: no cover — defensive
+            self._log.warning(
+                "ibkr_modify_order_error",
+                order_id=order_id,
+                error=str(exc),
+            )
+
+    async def get_order_status(self, order_id: str) -> dict[str, Any]:
+        """Return a snapshot of an order's current IBKR status.
+
+        Returns a serialisable dict with the live IBKR ``OrderStatus`` fields
+        plus the broker's bookkeeping (``trade_id``, ``terminal_emitted``).
+
+        Raises:
+            KeyError: if *order_id* is unknown to this broker instance.
+        """
+        trade = self._trades.get(order_id)
+        record = self._records.get(order_id)
+        if trade is None or record is None:
+            raise KeyError(f"order_id {order_id!r} not known to this broker")
+        os_ = trade.orderStatus
+        return {
+            "order_id": order_id,
+            "trade_id": record.trade_id,
+            "status": getattr(os_, "status", "Unknown"),
+            "filled": int(getattr(os_, "filled", 0) or 0),
+            "remaining": int(getattr(os_, "remaining", 0) or 0),
+            "avg_fill_price": _fmt_price(float(getattr(os_, "avgFillPrice", 0.0) or 0.0)),
+            "perm_id": int(getattr(trade.order, "permId", 0) or 0) or None,
+            "is_done": bool(trade.isDone()),
+            "terminal_emitted": record.terminal_emitted,
+        }
+
+    async def get_fills_since(self, since: datetime.datetime) -> list[BrokerEvent]:
+        """Return all FILL / PARTIAL_FILL events recorded since *since* (inclusive).
+
+        Used by reconciliation flows to replay fills after a restart or to
+        backfill stats. The result is the broker's own copy of the events;
+        unrelated to the live ``poll_event`` queue.
+        """
+        out: list[BrokerEvent] = []
+        for record in self._records.values():
+            for evt in record.fills:
+                if evt.occurred_at >= since:
+                    out.append(evt)
+        out.sort(key=lambda e: e.occurred_at)
+        return out
 
     async def poll_event(self, timeout_s: float = 0.0) -> BrokerEvent | None:
         """Drain one event from the queue, optionally sleeping up to *timeout_s*."""
@@ -430,17 +554,17 @@ class IBKRBroker:
             if remaining == 0 and filled >= record.request.quantity:
                 record.terminal_emitted = True
                 avg = getattr(trade.orderStatus, "avgFillPrice", 0.0) or 0.0
-                self._enqueue(
-                    BrokerEvent(
-                        event_type=BrokerEventType.FILL,
-                        order_id=order_id,
-                        trade_id=record.trade_id,
-                        occurred_at=_now(),
-                        fill_price=_fmt_price(avg),
-                        fill_quantity=filled,
-                        perm_id=int(getattr(trade.order, "permId", 0) or 0) or None,
-                    )
+                evt = BrokerEvent(
+                    event_type=BrokerEventType.FILL,
+                    order_id=order_id,
+                    trade_id=record.trade_id,
+                    occurred_at=_now(),
+                    fill_price=_fmt_price(avg),
+                    fill_quantity=filled,
+                    perm_id=int(getattr(trade.order, "permId", 0) or 0) or None,
                 )
+                record.fills.append(evt)
+                self._enqueue(evt)
 
     def _on_fill(self, trade: Trade, fill: Any) -> None:
         """``trade.fillEvent`` handler — emit PARTIAL_FILL while remainder > 0."""
@@ -454,17 +578,17 @@ class IBKRBroker:
         record.last_filled = filled
         if remaining > 0:
             avg = getattr(trade.orderStatus, "avgFillPrice", 0.0) or 0.0
-            self._enqueue(
-                BrokerEvent(
-                    event_type=BrokerEventType.PARTIAL_FILL,
-                    order_id=str(trade.order.orderId),
-                    trade_id=record.trade_id,
-                    occurred_at=_now(),
-                    fill_price=_fmt_price(avg),
-                    fill_quantity=filled,
-                    perm_id=int(getattr(trade.order, "permId", 0) or 0) or None,
-                )
+            evt = BrokerEvent(
+                event_type=BrokerEventType.PARTIAL_FILL,
+                order_id=str(trade.order.orderId),
+                trade_id=record.trade_id,
+                occurred_at=_now(),
+                fill_price=_fmt_price(avg),
+                fill_quantity=filled,
+                perm_id=int(getattr(trade.order, "permId", 0) or 0) or None,
             )
+            record.fills.append(evt)
+            self._enqueue(evt)
 
     def _on_commission(self, trade: Trade, fill: Any, report: Any) -> None:
         """Commission report — captured for slippage but not emitted as an event."""
@@ -568,4 +692,4 @@ def _fmt_price(value: float) -> str:
     return f"{value:.4f}"
 
 
-__all__ = ["IBKRBroker"]
+__all__ = ["IBKRBroker", "LiveTradingNotAuthorizedError"]

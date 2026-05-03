@@ -113,6 +113,7 @@ class ExecutionAgent(BaseAgent):
                 account=self.exec_settings.ibkr_account,
                 connect_timeout_s=self.exec_settings.ibkr_connect_timeout_s,
                 order_timeout_s=self.exec_settings.ibkr_order_timeout_s,
+                is_paper=self.exec_settings.ibkr_is_paper,
                 logger=self.log,
             )
         else:
