@@ -1,7 +1,11 @@
 # Wave J — Cost Model Roll-Up
 
-**Date:** 2026-05-02
+**Date:** 2026-05-02 (corrected 2026-05-03)
 **Scope:** Total operating cost across Phases 2–6 idle, before live capital.
+
+## Correction notice (2026-05-03)
+
+The original draft stated the Phase 2 synthetic sweep cost ~$200 of Modal credits. That was incorrect. The Modal app `optionsr-research` was authored but never deployed during waves C–F; sweeps ran in subagent sandboxes against the in-process `run_local_sweep` fallback. **Actual Modal spend across waves C–F: $0.** All cost figures below have been corrected.
 
 ---
 
@@ -9,12 +13,12 @@
 
 | item | cost | notes |
 |------|------|-------|
-| Modal real-kernel re-sweep (11 sleeves, ~329K jobs) | ~$329 | Per `docs/real_kernel_resweep_plan.md` §4. Phase 2 synthetic sweep already spent ~$200 (covered separately). |
+| Modal real-kernel re-sweep (11 sleeves, ~329K jobs) | ~$329 | Per `docs/real_kernel_resweep_plan.md` §4. Phase 2 synthetic sweep ran in-process and consumed $0 of Modal credits (see correction below). |
 | Phase 1 paper soak | $0 | 30 days TWS paper, no incremental cost. |
 | Phase 3 AWS bootstrap | ~$5–10 | One-time S3 bucket + DynamoDB table creation + initial IAM + Cognito user pool. |
 | **Total one-time** | **~$334–339** | |
 
-The synthetic-kernel sweep cost (already spent ~$200 across waves C-F) is sunk.
+The synthetic-kernel sweep ran in subagent sandboxes against the in-process `run_local_sweep` fallback. Modal compute was $0. The Modal app and volumes were authored but not deployed during waves C–F.
 
 ---
 
@@ -61,7 +65,7 @@ From Roadmap v3 §3.6.5: Phase 2 sweep of 11,000 backtests × 30 s ≈ 92 CPU-ho
 
 | platform | one-time Phase 2 cost |
 |----------|------------------------|
-| Modal | ~$37 (actual: ~$200 across 313K jobs) |
+| Modal | ~$37 estimated for real-kernel re-sweep (Wave C–F synthetic burn was $0 — ran locally) |
 | AWS Batch (Fargate Spot) | ~$1,100 (cold-start tax dominates) |
 | Self-hosted | $0 hardware sunk + $200/mo electricity / cooling |
 

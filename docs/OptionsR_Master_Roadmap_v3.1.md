@@ -24,7 +24,7 @@ The autonomous Phase 2-6 build approved on 2026-05-02 02:34 EDT has shipped. Sev
 | Phase 6 | Continuous Research | **SCAFFOLDING DONE (DRAFT)** — nightly loop, 9 kill-switches, auto-merge OFF | PR 17 |
 
 **Resource counts (all 17 PRs combined):**
-- ~313K Modal jobs across synthetic kernel sweep at ~$200 spent.
+- ~313K synthetic-kernel sweep jobs ran in subagent sandboxes against the in-process `run_local_sweep` fallback. Modal app `optionsr-research` was authored but not deployed during waves C–F. **Actual Modal compute spend across waves C–F: $0.** Real-kernel re-sweep (post deployment) is estimated at ~$329 per `docs/real_kernel_resweep_plan.md`.
 - 89 Terraform resources across 3 module suites (Phase 3 + Cockpit + Hypothesis Batch).
 - 4 agent Dockerfiles + 1 Cockpit container (5 images, none yet pushed to ECR).
 - 2,800+ tests passing across the trunk (post-merge expectation).
