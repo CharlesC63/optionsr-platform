@@ -59,9 +59,7 @@ class CacheManifestEntry:
 # ---------------------------------------------------------------------------
 
 
-def _enumerate_months(
-    start: datetime.date, end: datetime.date
-) -> list[tuple[int, int]]:
+def _enumerate_months(start: datetime.date, end: datetime.date) -> list[tuple[int, int]]:
     out: list[tuple[int, int]] = []
     if end < start:
         return out
@@ -141,16 +139,26 @@ class ThetaCacheReader:
     ) -> pd.DataFrame:
         return self._load_range(symbol, "bars", start, end, date_col="date")
 
-    def load_chains(
-        self, symbol: str, asof_date: str | datetime.date
-    ) -> pd.DataFrame:
+    def load_chains(self, symbol: str, asof_date: str | datetime.date) -> pd.DataFrame:
         d = _coerce_date(asof_date)
         df = self._load_range(symbol, "options_chains", d, d, date_col="asof_date")
         return df
 
-    def load_eod_greeks(
-        self, symbol: str, asof_date: str | datetime.date
+    def load_chains_range(
+        self,
+        symbol: str,
+        start: str | datetime.date,
+        end: str | datetime.date,
     ) -> pd.DataFrame:
+        """Load every chain row whose ``asof_date`` falls in ``[start, end]``.
+
+        Used by sleeve runners that walk the fold day-by-day and need to
+        look up an EOD chain snapshot per entry date.
+        """
+
+        return self._load_range(symbol, "options_chains", start, end, date_col="asof_date")
+
+    def load_eod_greeks(self, symbol: str, asof_date: str | datetime.date) -> pd.DataFrame:
         d = _coerce_date(asof_date)
         return self._load_range(symbol, "eod_greeks", d, d, date_col="asof_date")
 
@@ -238,9 +246,7 @@ class ThetaCacheReader:
             return None
         return pd.read_parquet(io.BytesIO(body), engine="pyarrow")
 
-    def _read_local_or_fetch(
-        self, local_path: str, entry: CacheManifestEntry
-    ) -> bytes | None:
+    def _read_local_or_fetch(self, local_path: str, entry: CacheManifestEntry) -> bytes | None:
         if os.path.exists(local_path):
             with open(local_path, "rb") as f:
                 body = f.read()
@@ -267,10 +273,10 @@ class ThetaCacheReader:
 
     def _download(self, key: str) -> bytes:
         obj = self._client().get_object(Bucket=self._bucket, Key=key)
-        body = obj["Body"].read()
+        body: Any = obj["Body"].read()
         if not isinstance(body, bytes):  # pragma: no cover — boto returns bytes
             body = bytes(body)
-        return body
+        return bytes(body)
 
 
 def _coerce_date(value: str | datetime.date) -> datetime.date:
