@@ -9,11 +9,12 @@ dependencies = [
     "optionsr-core",
     "numpy>=1.26",
     "pandas>=2.2",
+    "optuna>=3.6",
 ]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.0"]
-ml = ["optuna>=3.6", "hmmlearn>=0.3", "shap>=0.45", "scikit-learn>=1.5"]
+ml = ["hmmlearn>=0.3", "shap>=0.45", "scikit-learn>=1.5"]
 
 [build-system]
 requires = ["hatchling"]
