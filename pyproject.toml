@@ -109,6 +109,7 @@ asyncio_mode = "auto"
 markers = [
     "live_ibkr: requires a live IBKR Trader Workstation paper session (env IBKR_LIVE_TEST=1)",
     "live_ibkr_e2e: full Sleeve A end-to-end paper trade against IBKR (env IBKR_LIVE_TEST=1)",
+    "live: requires live external services (ThetaData Terminal on :25503, MASSIVE_API_KEY in env)",
 ]
 
 [tool.coverage.run]
