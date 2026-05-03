@@ -4,6 +4,15 @@ The Modal-decorated functions are constructed lazily so the module is
 import-safe with or without :mod:`modal` installed. Tests that do not
 have Modal can call :func:`run_local_sweep` instead, which executes the
 same backtest function in-process.
+
+Two kernel modes are supported:
+
+* ``synthetic`` — deterministic stub used for substrate verification and
+  offline iteration. Stamps ``kernel_version="0.0.1-synthetic"``.
+* ``real`` (default) — loads underlying bars and chain data from the
+  S3 ThetaData cache and runs a sleeve-specific fold. Stamps
+  ``kernel_version="1.0.0-real"`` and emits cost fields
+  (``bid_ask_cost``, ``commission_cost``, ``total_fees``).
 """
 
 from __future__ import annotations
@@ -15,7 +24,7 @@ import logging
 import os
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import pandas as pd
 
@@ -38,6 +47,16 @@ DEFAULT_JOB_CAP = 50_000
 # S3 location for sweep artifacts.
 DEFAULT_ARTIFACT_BUCKET = "optionsr-research-artifacts"
 
+# Per-leg commission in dollars used by the real kernel when the sleeve
+# does not specify one. Matches the IBKR option commission floor used in
+# the sizing docs (one-way leg).
+DEFAULT_COMMISSION_PER_CONTRACT = 0.65
+
+KernelMode = Literal["synthetic", "real"]
+DEFAULT_KERNEL_MODE: KernelMode = "real"
+SYNTHETIC_KERNEL_VERSION = "0.0.1-synthetic"
+REAL_KERNEL_VERSION = "1.0.0-real"
+
 
 @dataclass(frozen=True)
 class SweepJob:
@@ -54,17 +73,32 @@ def _backtest_kernel(
     sleeve: str,
     params: dict[str, Any],
     fold: tuple[str, str],
+    *,
+    kernel_mode: KernelMode = DEFAULT_KERNEL_MODE,
 ) -> dict[str, Any]:
     """Run a single fold for a single param set.
 
-    This kernel is wrapped both by the Modal-decorated function and by
-    the in-process test runner. It does not touch :mod:`modal` directly.
+    Wrapped both by the Modal-decorated function and by the in-process
+    test runner. Does not touch :mod:`modal` directly.
 
-    The current implementation produces a deterministic synthetic result
-    so the substrate can be verified end to end while the full
-    Lumibot + ThetaData backtest pipeline is being wired in Wave C.
+    ``kernel_mode="synthetic"`` returns the deterministic stub used to
+    verify the substrate. ``kernel_mode="real"`` (default) loads
+    underlying bars + chain data from the S3 ThetaData cache and runs a
+    sleeve-specific fold against real prices, recording bid/ask and
+    commission costs.
     """
 
+    if kernel_mode == "synthetic":
+        return _synthetic_fold(symbol, sleeve, params, fold)
+    return _real_fold(symbol, sleeve, params, fold)
+
+
+def _synthetic_fold(
+    symbol: str,
+    sleeve: str,
+    params: dict[str, Any],
+    fold: tuple[str, str],
+) -> dict[str, Any]:
     fold_start, fold_end = fold
     seed_basis = f"{sleeve}|{symbol}|{fold_start}|{fold_end}|" + "|".join(
         f"{k}={v}" for k, v in sorted(params.items())
@@ -88,7 +122,181 @@ def _backtest_kernel(
         "hit_rate": float(hit_rate),
         "pnl": float(pnl),
         "max_dd": float(max_dd),
-        "kernel_version": "0.0.1-synthetic",
+        "kernel_version": SYNTHETIC_KERNEL_VERSION,
+    }
+
+
+def _real_fold(
+    symbol: str,
+    sleeve: str,
+    params: dict[str, Any],
+    fold: tuple[str, str],
+) -> dict[str, Any]:
+    """Real-data backtest fold.
+
+    Loads bars + chains via :class:`ThetaCacheReader` and runs a
+    sleeve-specific implementation. The default implementation
+    (:func:`_default_run_one_fold`) is used as a fallback when a sleeve
+    has not yet provided its own ``run_one_fold``. It is a thin
+    momentum-on-the-underlying backtest that nonetheless exercises the
+    real data path end to end (load → trade → cost → metrics).
+    """
+
+    # Lazy imports keep module import light when the Modal image is
+    # being constructed.
+
+    fold_start, fold_end = fold
+    reader = _build_reader()
+    bars = reader.load_bars(symbol, fold_start, fold_end)
+    # Chains are loaded lazily inside the sleeve runner — fetch only the
+    # last asof_date here to keep the default kernel cheap.
+    chains_last = reader.load_chains(symbol, fold_end) if not bars.empty else None
+
+    runner = _resolve_sleeve_runner(sleeve)
+    result = runner(
+        symbol=symbol,
+        sleeve=sleeve,
+        params=params,
+        fold=fold,
+        bars=bars,
+        chains=chains_last,
+    )
+    return dict(result)
+
+
+def _build_reader() -> Any:
+    from optionsr_compute.data_loader import ThetaCacheReader
+
+    bucket = os.environ.get("OPTIONSR_THETA_CACHE_BUCKET", "optionsr-research-artifacts")
+    local_dir = os.environ.get("THETADATA_CACHE_ROOT", THETADATA_CACHE_MOUNT)
+    return ThetaCacheReader(bucket=bucket, local_cache_dir=local_dir)
+
+
+def _resolve_sleeve_runner(sleeve: str) -> Any:
+    """Return the per-sleeve ``run_one_fold`` callable when present.
+
+    Looks for ``optionsr_hypothesis.sleeves.{sleeve}.run_one_fold``. Each
+    sleeve module owns its entry/exit logic; the kernel here only does
+    data plumbing. Falls back to :func:`_default_run_one_fold` so the
+    substrate stays operable for sleeves that have not yet wired a
+    real-kernel runner.
+    """
+
+    candidate = sleeve.lower().replace("-", "_")
+    try:
+        mod = __import__(
+            f"optionsr_hypothesis.sleeves.{candidate}", fromlist=["run_one_fold"]
+        )
+        runner = getattr(mod, "run_one_fold", None)
+        if callable(runner):
+            return runner
+    except ImportError:
+        pass
+    return _default_run_one_fold
+
+
+def _default_run_one_fold(
+    *,
+    symbol: str,
+    sleeve: str,
+    params: dict[str, Any],
+    fold: tuple[str, str],
+    bars: pd.DataFrame,
+    chains: pd.DataFrame | None,
+) -> dict[str, Any]:
+    """Cheap real-data backtest used when a sleeve has no runner yet.
+
+    Strategy: long the underlying when the 5-bar return is positive,
+    flat otherwise. Per-trade bid/ask cost is the spread on the
+    underlying at entry; commission is per-leg per-trade. The point is
+    to exercise the data path with realistic-shaped output, not to
+    deliver alpha — the per-sleeve runners replace this once wired.
+    """
+
+    fold_start, fold_end = fold
+    if bars.empty or "close" not in bars.columns:
+        return _empty_real_result(symbol, sleeve, params, fold)
+
+    df = bars.sort_values("date").reset_index(drop=True)
+    df["close_prev"] = df["close"].shift(5)
+    df["mom"] = (df["close"] - df["close_prev"]) / df["close_prev"]
+    df["signal"] = (df["mom"] > 0).astype(int)
+    df["next_close"] = df["close"].shift(-1)
+    df["pnl_per_share"] = (df["next_close"] - df["close"]) * df["signal"]
+    df = df.dropna(subset=["pnl_per_share"])
+    if df.empty:
+        return _empty_real_result(symbol, sleeve, params, fold)
+
+    spread = (df["ask"] - df["bid"]).abs() if {"ask", "bid"}.issubset(df.columns) else None
+    bid_ask_cost = float(spread.where(df["signal"] == 1).sum()) if spread is not None else 0.0
+    n_trades = int(df["signal"].sum())
+    commission_cost = float(n_trades) * float(
+        params.get("commission_per_contract", DEFAULT_COMMISSION_PER_CONTRACT)
+    )
+    total_fees = bid_ask_cost + commission_cost
+
+    daily_returns = (df["pnl_per_share"] / df["close"]).astype(float).to_numpy()
+    daily_returns = daily_returns[df["signal"].astype(bool).to_numpy()]
+    if daily_returns.size == 0:
+        return _empty_real_result(symbol, sleeve, params, fold)
+
+    pnl = float((1.0 + daily_returns).prod() - 1.0)
+    std = float(daily_returns.std(ddof=1) or 1.0)
+    sharpe = float(daily_returns.mean() / std) * (252**0.5)
+    hit_rate = float((daily_returns > 0).mean())
+    max_dd = _compute_max_dd(daily_returns)
+
+    chain_rows = 0 if chains is None else len(chains)
+    logger.info(
+        "real_fold.complete",
+        extra={
+            "symbol": symbol,
+            "sleeve": sleeve,
+            "n_trades": n_trades,
+            "chain_rows": chain_rows,
+        },
+    )
+
+    return {
+        "symbol": symbol,
+        "sleeve": sleeve,
+        "fold_start": fold_start,
+        "fold_end": fold_end,
+        "params": json.dumps(params, sort_keys=True),
+        "n_trades": int(n_trades),
+        "sharpe": float(sharpe),
+        "hit_rate": float(hit_rate),
+        "pnl": float(pnl),
+        "max_dd": float(max_dd),
+        "bid_ask_cost": float(bid_ask_cost),
+        "commission_cost": float(commission_cost),
+        "total_fees": float(total_fees),
+        "kernel_version": REAL_KERNEL_VERSION,
+    }
+
+
+def _empty_real_result(
+    symbol: str,
+    sleeve: str,
+    params: dict[str, Any],
+    fold: tuple[str, str],
+) -> dict[str, Any]:
+    fold_start, fold_end = fold
+    return {
+        "symbol": symbol,
+        "sleeve": sleeve,
+        "fold_start": fold_start,
+        "fold_end": fold_end,
+        "params": json.dumps(params, sort_keys=True),
+        "n_trades": 0,
+        "sharpe": 0.0,
+        "hit_rate": 0.0,
+        "pnl": 0.0,
+        "max_dd": 0.0,
+        "bid_ask_cost": 0.0,
+        "commission_cost": 0.0,
+        "total_fees": 0.0,
+        "kernel_version": REAL_KERNEL_VERSION,
     }
 
 
@@ -189,6 +397,7 @@ def run_sweep(
     *,
     override_cost_cap: bool = False,
     cost_cap: int = DEFAULT_JOB_CAP,
+    kernel_mode: KernelMode = DEFAULT_KERNEL_MODE,
 ) -> pd.DataFrame:
     """Fan a sleeve sweep across Modal and return an aggregated DataFrame.
 
@@ -208,10 +417,16 @@ def run_sweep(
                 [job.sleeve for job in jobs],
                 [job.params for job in jobs],
                 [job.fold for job in jobs],
+                [kernel_mode for _ in jobs],
             )
         )
     else:
-        records = [_backtest_kernel(job.symbol, job.sleeve, job.params, job.fold) for job in jobs]
+        records = [
+            _backtest_kernel(
+                job.symbol, job.sleeve, job.params, job.fold, kernel_mode=kernel_mode
+            )
+            for job in jobs
+        ]
     return pd.DataFrame.from_records(records)
 
 
@@ -220,11 +435,23 @@ def run_local_sweep(
     universe: Sequence[str],
     param_grid: Sequence[dict[str, Any]],
     folds: Sequence[tuple[str, str]],
+    *,
+    kernel_mode: KernelMode = "synthetic",
 ) -> pd.DataFrame:
-    """In-process sweep used by tests and local dry-runs (no Modal calls)."""
+    """In-process sweep used by tests and local dry-runs (no Modal calls).
+
+    Defaults to ``synthetic`` so the substrate keeps working when an
+    S3 cache is not available. Pass ``kernel_mode="real"`` to drive the
+    real-data path against a populated cache.
+    """
 
     jobs = _expand_jobs(sleeve, universe, param_grid, folds)
-    records = [_backtest_kernel(j.symbol, j.sleeve, j.params, j.fold) for j in jobs]
+    records = [
+        _backtest_kernel(
+            j.symbol, j.sleeve, j.params, j.fold, kernel_mode=kernel_mode
+        )
+        for j in jobs
+    ]
     return pd.DataFrame.from_records(records)
 
 
@@ -325,7 +552,12 @@ def new_sweep_id(prefix: str = "sweep") -> str:
 
 __all__ = [
     "DEFAULT_ARTIFACT_BUCKET",
+    "DEFAULT_COMMISSION_PER_CONTRACT",
     "DEFAULT_JOB_CAP",
+    "DEFAULT_KERNEL_MODE",
+    "REAL_KERNEL_VERSION",
+    "SYNTHETIC_KERNEL_VERSION",
+    "KernelMode",
     "SweepJob",
     "backtest_one",
     "new_sweep_id",
