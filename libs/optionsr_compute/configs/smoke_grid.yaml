@@ -1,0 +1,5 @@
+# Tiny grid used by the Modal smoke test (B5).
+- lookback: 10
+  threshold: 0.5
+- lookback: 20
+  threshold: 0.5

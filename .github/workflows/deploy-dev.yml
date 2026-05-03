@@ -1,0 +1,146 @@
+name: Deploy dev
+
+# Wave-1 Auditor F-01 fix:
+#  - Removed `push: branches:[main]` trigger to enforce Lock 17 4-eyes review
+#    (no auto-deploy on merge; Charles + Auditor must invoke deploy explicitly).
+#  - Removed `ecs-deploy` job: Lock 16 says no ECS, Postgres-in-Docker on EC2.
+#  - Replaced image-push to ECR with SSM Run Command that pulls/redeploys
+#    docker-compose on the EC2 host.
+#  - Added required `dispatcher_role` input (must be Auditor or Lead Quant).
+
+on:
+  workflow_dispatch:
+    inputs:
+      dispatcher_role:
+        description: "Role of the human invoking this deploy. Must be `auditor` or `lead_quant` per Lock 17."
+        required: true
+        type: choice
+        options:
+          - auditor
+          - lead_quant
+      reason:
+        description: "Short reason for this deploy (logged for audit)."
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-dev
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  TF_VERSION: 1.9.5
+  ENV: dev
+
+jobs:
+  parity-gate:
+    # Decision #11: refuse to deploy if any TOS indicator parity test is
+    # missing, skipped, failing, or stale. Backtest mode is exempt; deploys
+    # to dev/staging/prod always run in LIVE mode against this gate.
+    name: parity gate (live mode, deploy-blocking)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+        with:
+          version: "0.4.18"
+      - run: uv sync --all-extras
+      - name: Run all parity tests to regenerate status file
+        run: uv run pytest libs/optionsr_core --no-header
+      - name: Enforce parity gate in LIVE mode
+        env:
+          OPTIONSR_RUN_MODE: live
+        run: |
+          uv run python - <<'PY'
+          from optionsr_safety import enforce_parity_gate_or_die, RunMode
+          enforce_parity_gate_or_die(RunMode.LIVE)
+          print("parity gate cleared for LIVE deploy")
+          PY
+
+  audit-gate:
+    name: Lock 17 four-eyes audit-gate
+    runs-on: ubuntu-latest
+    needs: parity-gate
+    steps:
+      - name: Verify dispatcher role
+        run: |
+          if [[ "${{ inputs.dispatcher_role }}" != "auditor" && "${{ inputs.dispatcher_role }}" != "lead_quant" ]]; then
+            echo "Lock 17 violation: dispatcher_role must be 'auditor' or 'lead_quant'."
+            exit 1
+          fi
+          echo "Deploy authorised by ${{ inputs.dispatcher_role }} — reason: ${{ inputs.reason }}"
+
+  terraform-apply:
+    name: terraform apply (dev)
+    runs-on: ubuntu-latest
+    environment: dev   # GitHub Environment with required reviewers (Lock 17)
+    needs: [parity-gate, audit-gate]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: terraform init
+        working-directory: infra/environments/dev
+        run: terraform init
+      - name: terraform plan
+        working-directory: infra/environments/dev
+        run: terraform plan -out=tfplan
+      - name: terraform apply
+        working-directory: infra/environments/dev
+        run: terraform apply -auto-approve tfplan
+
+  redeploy-stack-on-ec2:
+    name: Pull + restart docker-compose on EC2 (Lock 16)
+    runs-on: ubuntu-latest
+    needs: terraform-apply
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Send SSM Run Command to pull + restart compose stack
+        # Lock 16: agents and Postgres run inside docker-compose on a single
+        # t3.medium EC2 host. We trigger an in-place update via SSM rather
+        # than ECS rolling deploy.
+        run: |
+          set -euxo pipefail
+          INSTANCE_ID="$(aws ec2 describe-instances \
+            --filters 'Name=tag:Project,Values=optionsr' 'Name=tag:Role,Values=app' 'Name=instance-state-name,Values=running' \
+            --query 'Reservations[].Instances[].InstanceId' --output text \
+            --region "${AWS_REGION}")"
+          echo "Target instance: ${INSTANCE_ID}"
+          CMD_ID="$(aws ssm send-command \
+            --document-name "AWS-RunShellScript" \
+            --instance-ids "${INSTANCE_ID}" \
+            --comment "Lock-17 audited deploy SHA=${{ github.sha }} role=${{ inputs.dispatcher_role }}" \
+            --parameters 'commands=[
+              "cd /opt/optionsr-platform",
+              "sudo -u ubuntu git fetch --all --prune",
+              "sudo -u ubuntu git checkout ${{ github.sha }}",
+              "sudo -u ubuntu docker compose --env-file /opt/optionsr-platform/.env pull",
+              "sudo -u ubuntu docker compose --env-file /opt/optionsr-platform/.env up -d --remove-orphans",
+              "sudo -u ubuntu docker compose ps"
+            ]' \
+            --region "${AWS_REGION}" \
+            --query 'Command.CommandId' --output text)"
+          echo "Command ID: ${CMD_ID}"
+          aws ssm wait command-executed \
+            --command-id "${CMD_ID}" \
+            --instance-id "${INSTANCE_ID}" \
+            --region "${AWS_REGION}"
+          aws ssm get-command-invocation \
+            --command-id "${CMD_ID}" \
+            --instance-id "${INSTANCE_ID}" \
+            --region "${AWS_REGION}"

@@ -1,0 +1,18 @@
+# Copy this file to terraform.tfvars and fill in your values.
+# terraform.tfvars is gitignored — never commit it.
+#
+# Required (no defaults):
+bucket_suffix = "123456789012"  # your AWS account ID: aws sts get-caller-identity --query Account --output text
+
+# Recommended overrides:
+region             = "us-east-1"
+environment        = "dev"
+key_pair_name      = "OptionsUltra"
+github_repo_url    = "git@github.com:charles/optionsr-platform.git"
+alert_email        = "charles@example.com"
+budget_limit_usd   = 50
+
+# TODO SECURITY: Replace with your static IP before live trading.
+# Find it: curl -s https://checkip.amazonaws.com
+# Then set: ssh_allowed_cidr = "1.2.3.4/32"
+ssh_allowed_cidr = "0.0.0.0/0"
