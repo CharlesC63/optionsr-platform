@@ -7,8 +7,12 @@ import type { RunMode } from "@/lib/types";
 
 const NAV: ReadonlyArray<{ href: string; label: string }> = [
   { href: "/cockpit", label: "Cockpit" },
+  { href: "/dashboard", label: "Dashboard" },
+  { href: "/sleeves", label: "Sleeves" },
   { href: "/replay", label: "Replay" },
 ];
+
+export type AppHeaderActive = "cockpit" | "dashboard" | "sleeves" | "replay";
 
 function readRunMode(): RunMode {
   const raw = (process.env.OPTIONSR_RUN_MODE ?? "backtest").toLowerCase();
@@ -16,7 +20,7 @@ function readRunMode(): RunMode {
   return "backtest";
 }
 
-export function AppHeader({ active }: { active: "cockpit" | "replay" }) {
+export function AppHeader({ active }: { active: AppHeaderActive }) {
   // Touch headers() to mark this as dynamic (so RunMode reflects env per-request).
   void headers();
   const mode = readRunMode();
@@ -32,9 +36,7 @@ export function AppHeader({ active }: { active: "cockpit" | "replay" }) {
         </Link>
         <nav aria-label="Primary" className="flex gap-1">
           {NAV.map((n) => {
-            const isActive =
-              (active === "cockpit" && n.href === "/cockpit") ||
-              (active === "replay" && n.href === "/replay");
+            const isActive = n.href === `/${active}`;
             return (
               <Link
                 key={n.href}

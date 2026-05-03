@@ -1,17 +1,21 @@
-import { MOCK_RECOMMENDATIONS } from "@/lib/mock/recommendations";
-import { MOCK_POSITIONS } from "@/lib/mock/positions";
 import { AppHeader } from "@/app/_components/AppHeader";
+import { SourceBanner } from "@/app/_components/SourceBanner";
+import { getPositions } from "@/lib/db/queries";
+import { MOCK_RECOMMENDATIONS } from "@/lib/mock/recommendations";
 import { RecommendationFeed } from "./_components/RecommendationFeed";
 import { PositionsPanel } from "./_components/PositionsPanel";
 import { DiscretionaryBuilder } from "./_components/DiscretionaryBuilder";
 
 export const dynamic = "force-dynamic";
 
-export default function CockpitPage() {
-  // Phase 1: read from the mock layer directly (server component).
-  // Phase 2 will swap to fetch('/api/...') against the real engine.
+export default async function CockpitPage() {
+  // Positions go through the live adapter (live Postgres → fallback
+  // mock). Recommendations stay on the mock layer for now — the real
+  // recommender is owned by Sleeve B4 (SHAP-driven) and the cockpit
+  // is a research+monitoring surface, not a placement surface, per
+  // the discretionary-construction discipline.
+  const { data: positions, meta } = await getPositions();
   const recs = MOCK_RECOMMENDATIONS;
-  const positions = MOCK_POSITIONS;
 
   return (
     <div className="flex min-h-screen flex-col bg-background">
@@ -25,6 +29,9 @@ export default function CockpitPage() {
           <RecommendationFeed recs={recs} />
         </div>
         <div className="min-h-0 rounded-md border border-border bg-surface p-3 lg:max-h-[calc(100vh-130px)]">
+          <div className="mb-2 flex items-center justify-end">
+            <SourceBanner meta={meta} />
+          </div>
           <PositionsPanel positions={positions} />
         </div>
         <div className="min-h-0 rounded-md border border-border bg-surface p-3 lg:max-h-[calc(100vh-130px)]">
@@ -33,7 +40,7 @@ export default function CockpitPage() {
       </main>
 
       <footer className="border-t border-border px-4 py-2 text-xs text-text-faint">
-        Phase 1 cockpit · mocked data layer · OptionsR
+        Cockpit · monitor &amp; research · OptionsR
       </footer>
     </div>
   );
