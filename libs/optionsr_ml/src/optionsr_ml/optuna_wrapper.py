@@ -132,7 +132,7 @@ def _aggregate_metric(df: pd.DataFrame, metric: str) -> float:
 def _import_run_local_sweep() -> Callable[..., pd.DataFrame]:
     from optionsr_compute.modal_runner import run_local_sweep
 
-    return run_local_sweep  # type: ignore[no-any-return]
+    return run_local_sweep
 
 
 def _build_objective(
