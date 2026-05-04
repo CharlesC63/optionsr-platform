@@ -42,6 +42,7 @@ from monitor.heartbeat_watcher import HeartbeatWatcher
 from monitor.kill_criteria import KillCriteriaEngine, KillEvent
 from monitor.policies import MonitorSettings
 from monitor.reconciliation import BrokerSnapshot, ReconciliationEngine
+from monitor.risk_kills import RiskKillEngine, RiskKillEvent
 
 logger = logging.getLogger(__name__)
 _tracer = trace.get_tracer(__name__)
@@ -58,6 +59,7 @@ _CHANNEL_POSITION_DELTA = "events.position_delta"
 _CHANNEL_SLIPPAGE_REPORT = "events.slippage_report"
 _CHANNEL_SIGNAL_LIBRARY = "events.signal_library"
 _CHANNEL_CIRCUIT_BREAKER = "events.circuit_breaker"
+_CHANNEL_SCHEDULE = "events.schedule"
 
 
 class MonitorAgent(BaseAgent):
@@ -108,6 +110,15 @@ class MonitorAgent(BaseAgent):
             concentration_months=self._ms.concentration_kill_months,
             capacity_max_ratio=self._ms.capacity_kill_slippage_ratio,
             capacity_days=self._ms.capacity_kill_days,
+        )
+        # §11.3 risk-kill engine (live DD / sleeve DD / regime / sleeve Sharpe)
+        self._risk_kill_engine = RiskKillEngine(
+            live_dd_pct=self._ms.live_dd_kill_pct,
+            sleeve_dd_pct=self._ms.sleeve_dd_kill_pct,
+            regime_min_accuracy_pct=self._ms.regime_accuracy_min_pct,
+            regime_window_days=self._ms.regime_accuracy_window_days,
+            sleeve_sharpe_min=self._ms.sleeve_sharpe_min,
+            sleeve_sharpe_consecutive_months=self._ms.sleeve_sharpe_consecutive_months,
         )
         self._cemetery: CemeteryWriter | None = None  # initialised in lifespan
 
@@ -220,6 +231,7 @@ class MonitorAgent(BaseAgent):
             ("sub_slip", self._subscribe_slippage_reports),
             ("sub_signal", self._subscribe_signal_library),
             ("sub_cb", self._subscribe_circuit_breaker),
+            ("sub_schedule", self._subscribe_schedule),
         ]
 
         # Spawn each task under its own supervisor
@@ -325,16 +337,30 @@ class MonitorAgent(BaseAgent):
             except Exception as exc:
                 logger.warning("reconciliation_failed", extra={"error": str(exc)})
 
-    async def _run_reconciliation(self) -> None:
-        """Execute one reconciliation run and publish the report."""
+    async def _run_reconciliation(
+        self,
+        cadence: str = "interval",
+        inbound_trace_id: str | None = None,
+    ) -> None:
+        """Execute one reconciliation run and publish the report.
+
+        Args:
+            cadence: Tag identifying which trigger drove this run
+                (``"interval"`` for the 5-minute internal loop,
+                ``"eod_reconcile"`` for the 17:00 ET orchestrator tick).
+            inbound_trace_id: Optional trace_id from the upstream
+                ``schedule_tick`` to preserve cross-agent trace continuity
+                (§2.4). When None, a fresh trace_id is minted.
+        """
         with _tracer.start_as_current_span("monitor.reconciliation") as span:
-            trace_id = self._get_trace_id(span)
+            trace_id = inbound_trace_id or self._get_trace_id(span)
 
             result = await self._reconciliation.run(broker=BrokerSnapshot(), trace_id=trace_id)
             payload = result.to_schema_payload(
                 trace_id=trace_id,
                 circuit_breakers_active=self._active_circuit_breakers,
             )
+            payload["cadence"] = cadence
 
             # Publish to Redis pub/sub
             try:
@@ -352,10 +378,21 @@ class MonitorAgent(BaseAgent):
                         payload=payload,
                         trace_id=uuid.UUID(trace_id),
                         schema_version=1,
-                        dedup_key=f"recon:{now.strftime('%Y-%m-%dT%H:%M')}",
+                        dedup_key=f"recon:{cadence}:{now.strftime('%Y-%m-%dT%H:%M')}",
                     )
                 except Exception as exc:
                     logger.warning("reconciliation_outbox_failed", extra={"error": str(exc)})
+
+            logger.info(
+                "reconciliation_completed",
+                extra={
+                    "cadence": cadence,
+                    "status": result.reconciliation_status,
+                    "divergent": result.positions_divergent,
+                    "total": result.total_positions,
+                    "trace_id": trace_id,
+                },
+            )
 
     # ------------------------------------------------------------------
     # Pub/sub subscription handlers
@@ -531,6 +568,60 @@ class MonitorAgent(BaseAgent):
             logger.warning(
                 "signal_library_update_failed",
                 extra={"channel": channel, "error": str(exc)},
+            )
+
+    async def _subscribe_schedule(self) -> None:
+        """Subscribe to ``events.schedule`` to receive orchestrator ticks.
+
+        Drives the 17:00 ET ``eod_reconcile`` daily reconciliation report
+        (§2.7). The orchestrator publishes ``schedule_tick`` messages on
+        ``events.schedule`` for every cadence — we filter for ones that
+        target this agent or carry the ``eod_reconcile`` cadence.
+        """
+        await self._redis_client.subscribe(
+            _CHANNEL_SCHEDULE,
+            self._handle_schedule_tick,
+            stop_event=self._sub_stop,
+        )
+
+    async def _handle_schedule_tick(self, channel: str, message: str) -> None:
+        """Handle an inbound ``schedule_tick`` message.
+
+        Args:
+            channel: Redis channel name.
+            message: JSON-encoded ``schedule_tick.v1`` payload.
+        """
+        try:
+            msg: dict[str, Any] = json.loads(message)
+        except json.JSONDecodeError as exc:
+            logger.warning(
+                "schedule_tick_decode_failed",
+                extra={"channel": channel, "error": str(exc)},
+            )
+            return
+
+        target_agent = str(msg.get("target_agent", ""))
+        cadence = str(msg.get("cadence", ""))
+        if target_agent and target_agent != "monitor":
+            return  # tick was for a different agent on the broadcast channel
+
+        inbound_trace_id = str(msg.get("trace_id", "")) or None
+
+        if cadence == "eod_reconcile":
+            try:
+                await self._run_reconciliation(
+                    cadence="eod_reconcile",
+                    inbound_trace_id=inbound_trace_id,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "eod_reconcile_run_failed",
+                    extra={"error": str(exc), "trace_id": inbound_trace_id},
+                )
+        else:
+            logger.debug(
+                "schedule_tick_ignored",
+                extra={"cadence": cadence, "target": target_agent},
             )
 
     async def _subscribe_circuit_breaker(self) -> None:
@@ -795,6 +886,148 @@ class MonitorAgent(BaseAgent):
                     )
                 except Exception as exc:
                     logger.warning("kill_cb_outbox_publish_failed", extra={"error": str(exc)})
+
+    # ------------------------------------------------------------------
+    # §11.3 risk-kill ingestion (live DD / sleeve DD / regime / Sharpe)
+    # ------------------------------------------------------------------
+
+    async def ingest_portfolio_equity(
+        self,
+        equity_usd: float,
+        as_of: datetime.date | None = None,
+    ) -> None:
+        """Feed a daily portfolio equity observation into the live-DD checker.
+
+        Args:
+            equity_usd: Current portfolio equity in dollars.
+            as_of: Date of the observation (defaults to today UTC).
+        """
+        event = self._risk_kill_engine.live_dd.update(equity_usd=equity_usd, as_of=as_of)
+        if event is not None:
+            await self._handle_risk_kill_event(event)
+
+    async def ingest_sleeve_equity(
+        self,
+        sleeve_id: str,
+        equity_usd: float,
+        as_of: datetime.date | None = None,
+    ) -> None:
+        """Feed a daily sleeve equity observation into the sleeve-DD checker.
+
+        Args:
+            sleeve_id: Sleeve identifier.
+            equity_usd: Sleeve equity in dollars.
+            as_of: Date of the observation (defaults to today UTC).
+        """
+        event = self._risk_kill_engine.sleeve_dd.update(
+            sleeve_id=sleeve_id, equity_usd=equity_usd, as_of=as_of
+        )
+        if event is not None:
+            await self._handle_risk_kill_event(event)
+
+    async def ingest_regime_accuracy(
+        self,
+        accuracy_pct: float,
+        as_of: datetime.date | None = None,
+    ) -> None:
+        """Feed a daily regime classifier accuracy reading into the regime kill.
+
+        Args:
+            accuracy_pct: Today's regime classifier accuracy in percent.
+            as_of: Date of the observation (defaults to today UTC).
+        """
+        event = self._risk_kill_engine.regime.update(accuracy_pct=accuracy_pct, as_of=as_of)
+        if event is not None:
+            await self._handle_risk_kill_event(event)
+
+    async def ingest_sleeve_monthly_sharpe(
+        self,
+        sleeve_id: str,
+        month_label: str,
+        live_sharpe: float,
+    ) -> None:
+        """Feed a sleeve's monthly live Sharpe into the sleeve-Sharpe kill.
+
+        Args:
+            sleeve_id: Sleeve identifier.
+            month_label: Month label (e.g. ``"2026-04"``).
+            live_sharpe: Annualised live Sharpe for the month.
+        """
+        event = self._risk_kill_engine.sleeve_sharpe.update_month(
+            sleeve_id=sleeve_id,
+            month_label=month_label,
+            live_sharpe=live_sharpe,
+        )
+        if event is not None:
+            await self._handle_risk_kill_event(event)
+
+    async def _handle_risk_kill_event(self, event: RiskKillEvent) -> None:
+        """Publish a §11.3 risk-kill event as a terminal decay alert plus circuit breaker.
+
+        Mirrors :meth:`_handle_kill_event` for the growth-fund kills so the
+        downstream alerting / orchestrator pathways are uniform.
+
+        Args:
+            event: RiskKillEvent from :class:`RiskKillEngine`.
+        """
+        # Reuse the decay-alert envelope: scope flows into ``sleeve_id`` for
+        # routing (“portfolio” / “regime” / sleeve_id) and detector identifies
+        # the kill type.
+        decay_event = DecayEvent(
+            signal_id="",
+            sleeve_id=event.scope,
+            detector=event.kill_type,
+            severity="terminal",
+            description=event.description,
+            recommended_action=event.recommended_action,
+        )
+        await self._publish_decay_alert(decay_event)
+
+        # Publish a circuit_breaker_set so the orchestrator can react.
+        with _tracer.start_as_current_span("monitor.risk_kill_circuit_breaker") as span:
+            trace_id = self._get_trace_id(span)
+            now = datetime.datetime.now(tz=datetime.UTC)
+
+            # Map to circuit_breaker_set.v1 enum scopes (global / regime / monitor).
+            # Per-sleeve scoping is conveyed through the ``reason`` field because
+            # the schema does not have a sleeve scope.
+            scope_for_cb = (
+                "global"
+                if event.kill_type == "live_dd_kill"
+                else "regime"
+                if event.kill_type == "regime_accuracy_kill"
+                else "monitor"
+            )
+            # Schema action enum: {pause, halt, resume, none}.
+            action = "pause" if event.kill_type == "regime_accuracy_kill" else "halt"
+            payload: dict[str, Any] = {
+                "trace_id": trace_id,
+                "schema_version": 1,
+                "emitted_at": now.isoformat(),
+                "scope": scope_for_cb,
+                "status": "open",
+                "action": action,
+                "triggered_by": "monitor",
+                "triggered_at": now.isoformat(),
+                "reason": (f"{event.kill_type}: scope={event.scope!r} — {event.description}"),
+                "auto_reset_at": None,
+            }
+            try:
+                await self._redis_client.publish(_CHANNEL_CIRCUIT_BREAKER, payload)
+            except Exception as exc:
+                logger.warning("risk_kill_cb_redis_publish_failed", extra={"error": str(exc)})
+            if self._outbox is not None:
+                try:
+                    await self._outbox.publish(
+                        agent_to="orchestrator",
+                        message_type="circuit_breaker_set",
+                        payload=payload,
+                        trace_id=uuid.UUID(trace_id),
+                        schema_version=1,
+                        dedup_key=f"risk_kill:{event.kill_type}:{event.scope}:{now.strftime('%Y%m%dT%H%M')}",
+                    )
+                except Exception as exc:
+                    logger.warning("risk_kill_cb_outbox_publish_failed", extra={"error": str(exc)})
 
     # ------------------------------------------------------------------
     # Helpers
