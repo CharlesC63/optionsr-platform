@@ -1,0 +1,53 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://optionsr.io/schemas/hypothesis_retracted.v1.json",
+  "title": "HypothesisRetracted",
+  "description": "Hypothesis Agent retracts a previously proposed hypothesis. Signal Research must stop any active research on this hypothesis and deprecate any associated signal in the signal_library.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "trace_id",
+    "schema_version",
+    "emitted_at",
+    "hypothesis_id",
+    "retraction_reason",
+    "retracted_at"
+  ],
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "emitted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "hypothesis_id": {
+      "type": "string",
+      "pattern": "^hyp_[0-9]{8}_[0-9]{3,6}$",
+      "description": "ID of the retracted hypothesis"
+    },
+    "retraction_reason": {
+      "type": "string",
+      "description": "Why this hypothesis is being retracted"
+    },
+    "retracted_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Timestamp of retraction decision"
+    },
+    "associated_signal_ids": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Signal IDs derived from this hypothesis that should be deprecated"
+    },
+    "retracted_by": {
+      "type": "string",
+      "description": "Agent or principal who initiated retraction: 'hypothesis' or 'charles'"
+    }
+  }
+}

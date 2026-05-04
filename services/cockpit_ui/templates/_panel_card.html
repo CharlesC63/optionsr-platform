@@ -1,0 +1,26 @@
+{# Reusable panel card. Caller passes ``id``, ``title``, ``envelope``,
+   and a ``body`` block via ``caller()``. #}
+{% macro panel_card(envelope, panel_id, title, refresh_url=None, classes='') %}
+<section
+  class="panel {{ classes }}"
+  data-panel-id="{{ panel_id }}"
+  {% if refresh_url %}data-panel-refresh="{{ refresh_url }}"{% endif %}
+>
+  <header class="panel__header">
+    <span class="panel__id">{{ panel_id }}</span>
+    <h2 class="panel__title">{{ title }}</h2>
+    {% if envelope.ok %}
+      <span class="panel__status panel__status--ok">live</span>
+    {% else %}
+      <span class="panel__status panel__status--err">err {{ envelope.status }}</span>
+    {% endif %}
+  </header>
+  <div class="panel__body" data-panel-body>
+    {% if envelope.ok %}
+      {{ caller(envelope.data) }}
+    {% else %}
+      <p class="panel__error">upstream unavailable: {{ envelope.detail }}</p>
+    {% endif %}
+  </div>
+</section>
+{% endmacro %}

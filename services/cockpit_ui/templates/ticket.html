@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block title %}Ticket {{ proposal_id }} · OptionsR Cockpit{% endblock %}
+
+{% block content %}
+<div class="view view--ticket">
+  <h1 class="view__title">Paper-Trade Ticket</h1>
+  <p class="view__sub">proposal <code>{{ proposal_id }}</code></p>
+
+  {% if error %}
+    <section class="callout callout--warn">
+      <h2 class="callout__title">○ Research Lab unreachable</h2>
+      <p class="callout__detail">{{ error }}</p>
+      <p>This proposal cannot be evaluated until the Lab returns.</p>
+    </section>
+  {% endif %}
+
+  {% if record %}
+    {% set p = record.proposal %}
+    {% set s = record.sanity %}
+    <section class="panel panel--proposal">
+      <h2 class="panel__title">Proposal</h2>
+      <dl class="kv-grid">
+        <dt>sleeve</dt><dd>{{ p.sleeve_id }}</dd>
+        <dt>ticker</dt><dd>{{ p.ticker }}</dd>
+        <dt>structure</dt><dd>{{ p.structure }}</dd>
+        <dt>edge (bps)</dt><dd>{{ '%.2f' % (p.expected_edge_bps or 0) }}</dd>
+        <dt>holding (d)</dt><dd>{{ p.expected_holding_period_days }}</dd>
+        <dt>created</dt><dd>{{ p.created_at }}</dd>
+      </dl>
+      <h3 class="panel__sub">Thesis</h3>
+      <p class="panel__body">{{ p.thesis }}</p>
+      <h3 class="panel__sub">Legs</h3>
+      <table class="data-table data-table--compact">
+        <thead>
+          <tr><th>side</th><th>right</th><th class="num">strike</th><th>expiry</th><th class="num">qty</th></tr>
+        </thead>
+        <tbody>
+          {% for leg in p.legs %}
+            <tr>
+              <td>{{ leg.side }}</td>
+              <td>{{ leg.right }}</td>
+              <td class="num">{{ '%.2f' % leg.strike }}</td>
+              <td>{{ leg.expiry }}</td>
+              <td class="num">{{ leg.qty }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    {% if s %}
+      <section class="panel panel--sanity">
+        <h2 class="panel__title">Sanity Check {% if s.is_stub %}<span class="tag tag--stub">stub</span>{% endif %}</h2>
+        <dl class="kv-grid">
+          <dt>edge (bps)</dt><dd>{{ '%.2f' % (s.edge_bps or 0) }}</dd>
+          <dt>Sharpe</dt><dd>{{ '%.2f' % (s.sharpe or 0) }}</dd>
+          <dt>max drawdown</dt><dd>{{ '%.2f%%' % ((s.max_drawdown_pct or 0) * 100) }}</dd>
+          <dt>horizon (d)</dt><dd>{{ s.horizon_days }}</dd>
+        </dl>
+      </section>
+    {% endif %}
+
+    <section class="panel panel--gauntlet">
+      <h2 class="panel__title">Run §18.7 Gauntlet</h2>
+      <form method="post" action="{{ url_for('ticket_evaluate', proposal_id=p.id) }}" class="cockpit-form">
+        <label>AUM ($)
+          <input type="number" name="aum" min="0" step="1" value="100000" />
+        </label>
+        <label>BP remaining ($)
+          <input type="number" name="bp_remaining_dollars" min="0" step="1" value="100000" />
+        </label>
+        <label>Size override (contracts, 0 = use Risk sizing)
+          <input type="number" name="size_override" min="0" step="1" value="0" />
+        </label>
+        <button type="submit" class="cockpit-btn cockpit-btn--primary">Evaluate</button>
+      </form>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

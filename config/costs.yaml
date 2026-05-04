@@ -1,0 +1,16 @@
+# Single source of truth for per-trade execution costs used by the
+# optionsr_bt event-driven backtest engine. Keep numbers conservative —
+# they should err toward higher costs than live broker reality.
+
+# Per-contract commission, applied to every options leg (open and close).
+commission_per_contract: 0.65
+
+# Equity commission, charged on shares (open and close legs only).
+commission_per_share: 0.0035
+commission_min_per_trade: 1.0
+
+# Slippage as a fraction of trade notional. 0.005 = 50 bps round-trip per leg.
+slippage_pct: 0.005
+
+# Exchange / regulatory fees per options contract.
+exchange_fee_per_contract: 0.05

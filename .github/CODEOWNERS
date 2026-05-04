@@ -1,0 +1,20 @@
+# OptionsR — CODEOWNERS
+#
+# Default owner for everything in the repo.
+*  @CharlesC63
+
+# Phase 4 closure: signal definitions and hypothesis docs require
+# explicit owner approval (Master Plan v2 §8 / Job 7 contract).
+signal_library/  @CharlesC63
+hypotheses/  @CharlesC63
+
+# Phase 6 closure: Risk Agent owns the EV gates, sizing tier ladder,
+# book-level caps, and the no-trade ledger. Changes require explicit
+# owner approval. (M15 — Master Plan v2 §8.)
+agents/risk/  @CharlesC63
+
+# Phase 7 closure: Monitor Agent owns decay detection, kill criteria,
+# §11.3 risk kills, reconciliation, cemetery, heartbeat watching, and
+# the events.schedule subscriber driving 17:00 ET EOD reconciliation.
+# (M18 — Master Plan v2 §2.7, §8, §11.3.)
+agents/monitor/  @CharlesC63

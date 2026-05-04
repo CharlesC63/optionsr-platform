@@ -1,0 +1,90 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://optionsr.io/schemas/position_delta.v1.json",
+  "title": "PositionDelta",
+  "description": "Execution Agent notifies Monitor of every position state change. Monitor uses these to maintain reconciliation state and detect divergence from broker positions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "trace_id",
+    "schema_version",
+    "emitted_at",
+    "trade_id",
+    "signal_id",
+    "sleeve_id",
+    "underlying",
+    "delta_type",
+    "new_status",
+    "event_ts"
+  ],
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "emitted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "trade_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "signal_id": {
+      "type": "string"
+    },
+    "sleeve_id": {
+      "type": "string"
+    },
+    "underlying": {
+      "type": "string"
+    },
+    "delta_type": {
+      "type": "string",
+      "enum": [
+        "submitted",
+        "filled",
+        "partial_fill",
+        "cancelled",
+        "rejected",
+        "expired",
+        "closed_manually"
+      ],
+      "description": "Type of position state change"
+    },
+    "new_status": {
+      "type": "string",
+      "enum": ["approved", "submitted", "filled", "partial_fill", "cancelled", "rejected", "expired"],
+      "description": "New status in trade_ledger after this event"
+    },
+    "event_ts": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When this position state change occurred"
+    },
+    "broker_order_id": {
+      "type": ["string", "null"]
+    },
+    "fill_price": {
+      "type": ["string", "null"],
+      "pattern": "^-?[0-9]+\\.[0-9]{2,4}$"
+    },
+    "fill_quantity": {
+      "type": ["integer", "null"]
+    },
+    "unrealized_pnl": {
+      "type": ["string", "null"],
+      "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+      "description": "Unrealized P&L at event time (decimal string)"
+    },
+    "position_market_value": {
+      "type": ["string", "null"],
+      "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+      "description": "Mark-to-market value of the position"
+    }
+  }
+}
