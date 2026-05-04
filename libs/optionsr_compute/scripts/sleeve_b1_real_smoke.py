@@ -161,9 +161,8 @@ def _force_placeholder_resolver() -> Any:
     """Monkey-patch the resolver to skip sleeve_b1 module discovery."""
 
     original = modal_runner._resolve_sleeve_runner
-    modal_runner._resolve_sleeve_runner = (  # type: ignore[assignment]
-        lambda _sleeve: modal_runner._default_run_one_fold
-    )
+    placeholder: Any = lambda _sleeve: modal_runner._default_run_one_fold  # noqa: E731
+    modal_runner._resolve_sleeve_runner = placeholder
     return original
 
 
