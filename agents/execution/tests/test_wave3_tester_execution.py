@@ -59,12 +59,20 @@ from optionsr_agent.config import AgentConfig
 from optionsr_agent.redis_client import RedisClient
 from optionsr_agent.schema_loader import SchemaLoader
 
-from agents.execution.tests.factories import (
-    make_execution_context_update,
-    make_legs,
-    make_order_request,
-    make_trade_approval,
-)
+try:
+    from agents.execution.tests.factories import (
+        make_execution_context_update,
+        make_legs,
+        make_order_request,
+        make_trade_approval,
+    )
+except ImportError:
+    from factories import (  # type: ignore[no-redef]
+        make_execution_context_update,
+        make_legs,
+        make_order_request,
+        make_trade_approval,
+    )
 
 UTC = datetime.UTC
 

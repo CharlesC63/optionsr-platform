@@ -12,7 +12,10 @@ from execution.combo_orders import (
     validate_legs,
 )
 
-from agents.execution.tests.factories import make_legs, make_trade_approval
+try:
+    from agents.execution.tests.factories import make_legs, make_trade_approval
+except ImportError:
+    from factories import make_legs, make_trade_approval  # type: ignore[no-redef]
 
 
 class TestClassify:

@@ -13,7 +13,10 @@ from execution.order_book import (
     working_trade_ids,
 )
 
-from agents.execution.tests.factories import make_order_request
+try:
+    from agents.execution.tests.factories import make_order_request
+except ImportError:
+    from factories import make_order_request  # type: ignore[no-redef]
 
 UTC = datetime.UTC
 

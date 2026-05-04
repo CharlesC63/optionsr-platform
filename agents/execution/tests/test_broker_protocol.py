@@ -25,7 +25,10 @@ from execution.broker import (
     new_trace_id,
 )
 
-from agents.execution.tests.factories import make_legs, make_order_request
+try:
+    from agents.execution.tests.factories import make_legs, make_order_request
+except ImportError:
+    from factories import make_legs, make_order_request  # type: ignore[no-redef]
 
 
 class TestCategoriseError:
