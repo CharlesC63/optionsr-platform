@@ -26,6 +26,18 @@ class Settings(BaseSettings):
         default="http://localhost:8003",
         validation_alias="SCANNER_OPTIONSR_URL",
     )
+    research_lab_url: str = Field(
+        default="http://localhost:8004",
+        validation_alias="RESEARCH_LAB_URL",
+    )
+    risk_agent_url: str = Field(
+        default="http://localhost:8085",
+        validation_alias="RISK_AGENT_URL",
+    )
+    paper_submissions_path: str = Field(
+        default="data/cockpit/paper_submissions.jsonl",
+        validation_alias="COCKPIT_PAPER_SUBMISSIONS_PATH",
+    )
     request_timeout_s: float = Field(default=5.0, validation_alias="COCKPIT_HTTP_TIMEOUT_S")
     cache_ttl_s: float = Field(default=5.0, validation_alias="COCKPIT_CACHE_TTL_S")
     cache_max_entries: int = Field(default=256, validation_alias="COCKPIT_CACHE_MAX_ENTRIES")

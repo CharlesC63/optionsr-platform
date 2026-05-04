@@ -89,9 +89,7 @@ def _curve_metrics(
     return sharpe, max_dd_pct
 
 
-def run_sanity_check(
-    proposal: TradeProposal, config: SanityConfig | None = None
-) -> SanityReport:
+def run_sanity_check(proposal: TradeProposal, config: SanityConfig | None = None) -> SanityReport:
     """Run the synthetic 30-day sanity simulation.
 
     Returns a :class:`SanityReport` with ``is_stub=True`` until the

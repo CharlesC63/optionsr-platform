@@ -65,9 +65,7 @@ def _build_publisher(data_root: Path) -> JsonlEventPublisher:
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     data_root = _default_data_root()
     store = getattr(app.state, "store", None) or _build_store(data_root)
-    publisher: EventPublisher = getattr(app.state, "publisher", None) or _build_publisher(
-        data_root
-    )
+    publisher: EventPublisher = getattr(app.state, "publisher", None) or _build_publisher(data_root)
     app.state.store = store
     app.state.publisher = publisher
     with tracer.start_as_current_span(f"service.{SERVICE_NAME}.startup"):

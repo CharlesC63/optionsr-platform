@@ -6,7 +6,6 @@ import json
 from pathlib import Path
 
 import pytest
-from conftest import sample_payload
 from fastapi.testclient import TestClient
 from optionsr_service_research_lab.events import JsonlEventPublisher
 from optionsr_service_research_lab.models import (
@@ -21,6 +20,8 @@ from optionsr_service_research_lab.sanity_check import (
 )
 from optionsr_service_research_lab.storage import ProposalStore
 from pydantic import ValidationError
+
+from conftest import sample_payload
 
 # ---------------------------------------------------------------------------
 # Models

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block title %}Research Lab · OptionsR Cockpit{% endblock %}
+
+{% block content %}
+<div class="view view--research">
+  <h1 class="view__title">Research Lab — Trade Proposals</h1>
+  <p class="view__sub">Authored ideas awaiting the §18.7 Risk gauntlet. Click a row to open the paper-trade ticket.</p>
+
+  {% if error %}
+    <section class="callout callout--warn">
+      <h2 class="callout__title">○ Research Lab unreachable</h2>
+      <p class="callout__detail">{{ error }}</p>
+      <p>The Lab service may be down or still warming. The list below is empty until the upstream returns.</p>
+    </section>
+  {% endif %}
+
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>id</th>
+        <th>sleeve</th>
+        <th>ticker</th>
+        <th>structure</th>
+        <th class="num">edge (bps)</th>
+        <th class="num">hold (d)</th>
+        <th class="num">sanity Sharpe</th>
+        <th>created</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in items %}
+        {% set p = item.proposal %}
+        {% set s = item.sanity %}
+        <tr>
+          <td><code>{{ p.id }}</code></td>
+          <td>{{ p.sleeve_id }}</td>
+          <td>{{ p.ticker }}</td>
+          <td>{{ p.structure }}</td>
+          <td class="num">{{ '%.1f' % (p.expected_edge_bps or 0) }}</td>
+          <td class="num">{{ p.expected_holding_period_days }}</td>
+          <td class="num">{{ '%.2f' % (s.sharpe or 0) if s else '--' }}</td>
+          <td>{{ p.created_at }}</td>
+          <td><a class="cockpit-link" href="{{ url_for('view_ticket', proposal_id=p.id) }}">open ticket &rsaquo;</a></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="9" class="muted">no proposals authored yet</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
