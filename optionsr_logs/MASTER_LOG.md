@@ -6,6 +6,69 @@ edits to old ones. Read this in full at the start of every session.
 
 ---
 
+## 2026-05-02 — Wave C: Sleeve I78 — 7-8 DTE weekly short-premium research
+
+**Branch:** `feat/sleeve-i78-research` (off `feat/modal-compute-infra`)
+**Report:** `optionsr_logs/sleeve_i78_research_2026-05-02.md`
+**Pipeline:** C1.1 → C1.10 walk-forward, fail-closed on synthetic kernel
+**Carve-out:** §2.7 short-premium 18% DD ceiling
+
+### Files added
+
+- `libs/optionsr_compute/src/optionsr_compute/sleeves/__init__.py`
+  (subpackage marker)
+- `libs/optionsr_compute/src/optionsr_compute/sleeves/sleeve_i78.py`
+  (grid builder + universe builder + 18% DD carve-out + 17 bps
+  haircut on raw credit + 8-gate promotion check)
+- `libs/optionsr_compute/tests/test_sleeve_i78.py` (42 pytest cases,
+  100% line + 100% branch coverage on the new module)
+- `libs/optionsr_compute/scripts/run_sleeve_i78_research.py` (in-process
+  sweep driver; fail-closed exit code 1)
+- `optionsr_logs/sleeve_i78_research_2026-05-02.md` (research report)
+
+### Locked decisions added
+
+- `SLEEVE_I78_MAX_DD_CEILING = 0.18` (matches §2.7 short-premium carve-out)
+- `NOTIONAL_RISK_CAP = 0.015` (per-name notional cap, enforced at
+  `compute_short_premium_ev`)
+- `ASSIGNMENT_RISK_BPS = 13.0` (assignment-risk haircut on raw credit)
+- `WEEKEND_GAP_BPS = 4.0` (additional haircut for the weekend overnight
+  on a 7-8 DTE cycle — applied in addition to assignment risk; total
+  17 bps haircut on raw credit)
+- `MIN_UNIVERSE_SIZE = 20` (refuses to sweep against a near-empty
+  universe)
+- `EARNINGS_EXCLUSION_DAYS = 2` (Mon entries forced to 5-day buffer
+  via viability filter)
+- `DTE_MIN = 7`, `DTE_MAX = 8` (snap to Friday weekly expiry)
+- I78 thresholds override the locked CLAUDE.md defaults per the prompt:
+  Sharpe ≥ 1.0, hit ≥ 0.55, PF ≥ 1.30, sample ≥ 150 (stricter than
+  Sleeve D's 1.20 PF / 0.50 hit / 100 trades).
+
+### Sweep result
+
+- Grid: **267 viable param rows** (post viability filter; Cartesian was 648).
+- Universe: **30 high-IVR weekly-enabled names** (static fallback).
+- Folds: 5 walk-forward folds 2021-2025.
+- Jobs: **40,050** (under 50K substrate cap; under $40 cap trivially —
+  in-process).
+- Result rows: **40,050**, kernel_version `0.0.1-synthetic`.
+- Promotion: `passed=False`, **0 / 267** rows clear all eight gates;
+  top failing gates `max_drawdown`, `param_robustness`,
+  `regime_stability` — all expected on the synthetic kernel.
+- Paper promotion **BLOCKED** on synthetic; correct fail-closed
+  outcome.
+
+### What was NOT done (deferred)
+
+- Real Lumibot + ThetaData kernel with weekly-expiry handling.
+- Perturbation grid driver (gate-6 input).
+- Regime classifier feed (gate-8 input).
+- Cloud Modal sweep + S3 artifact write — Modal token + bucket apply
+  pending.
+- Live IV-rank lookup driven into `build_universe`.
+
+---
+
 ## 2026-05-02 — Wave B: Modal research compute substrate
 
 **Branch:** `feat/modal-compute-infra` (off `main` at `d4bb0ce`)
