@@ -2,9 +2,18 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - "feat/real-kernel-s3-cache"
+      - "feat/**"
   pull_request:
-    branches: [main]
+    # Run CI on PRs targeting any long-lived branch. Without the wildcard
+    # the workflow only fires for PRs whose base is in this list, and
+    # integration branches (e.g. ``feat/real-kernel-s3-cache``) get
+    # silently skipped — every PR shows ``statusCheckRollup=[]``.
+    branches:
+      - main
+      - "feat/**"
 
 permissions:
   contents: read
