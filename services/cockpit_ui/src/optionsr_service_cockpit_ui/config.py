@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     )
     request_timeout_s: float = Field(default=5.0, validation_alias="COCKPIT_HTTP_TIMEOUT_S")
     cache_ttl_s: float = Field(default=5.0, validation_alias="COCKPIT_CACHE_TTL_S")
+    scanner_catalog_ttl_s: float = Field(
+        default=5.0, validation_alias="COCKPIT_SCANNER_CATALOG_TTL_S"
+    )
     cache_max_entries: int = Field(default=256, validation_alias="COCKPIT_CACHE_MAX_ENTRIES")
     default_ticker: str = Field(default="SPY", validation_alias="COCKPIT_DEFAULT_TICKER")
 

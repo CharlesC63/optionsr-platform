@@ -183,48 +183,7 @@ def test_ticker_view_rejects_too_long_symbol(app_client: TestClient) -> None:
     assert resp.status_code == 400
 
 
-# ---------------------------------------------------------------------------
-# Scanner view
-# ---------------------------------------------------------------------------
-
-
-def test_scanner_view_deferred_placeholder(
-    app_client: TestClient,
-    scanner_mock: respx.MockRouter,
-) -> None:
-    scanner_mock.get("/health").mock(return_value=httpx.Response(200, json={"status": "ok"}))
-    scanner_mock.get("/scans").mock(return_value=httpx.Response(404))
-    resp = app_client.get("/scanner")
-    assert resp.status_code == 200
-    body = resp.text.lower()
-    assert "deferred" in body or "placeholder" in body or "not implemented" in body
-
-
-def test_scanner_view_with_catalog(
-    app_client: TestClient,
-    scanner_mock: respx.MockRouter,
-) -> None:
-    scanner_mock.get("/health").mock(return_value=httpx.Response(200, json={"status": "ok"}))
-    scanner_mock.get("/scans").mock(
-        return_value=httpx.Response(
-            200,
-            json={"deferred": False, "scans": [{"id": "iv_rank", "name": "IV rank"}]},
-        ),
-    )
-    resp = app_client.get("/scanner")
-    assert resp.status_code == 200
-
-
-def test_scanner_view_unreachable_health(
-    app_client: TestClient,
-    scanner_mock: respx.MockRouter,
-) -> None:
-    scanner_mock.get("/health").mock(side_effect=httpx.ConnectError("scanner down"))
-    scanner_mock.get("/scans").mock(side_effect=httpx.ConnectError("scanner down"))
-    resp = app_client.get("/scanner")
-    assert resp.status_code == 200
-    # Page must still render with a deferred/placeholder block.
-    assert "scanner" in resp.text.lower()
+# Scanner view tests live in ``test_scanner_views.py`` (M13b go-live).
 
 
 # ---------------------------------------------------------------------------
