@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -19,7 +20,7 @@ tracer = trace.get_tracer(SERVICE_NAME)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     with tracer.start_as_current_span(f"service.{SERVICE_NAME}.startup"):
         logger.info("service_alive", service=SERVICE_NAME, version=__version__)
     yield

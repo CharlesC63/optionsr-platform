@@ -184,9 +184,7 @@ def _resolve_sleeve_runner(sleeve: str) -> Any:
 
     candidate = sleeve.lower().replace("-", "_")
     try:
-        mod = __import__(
-            f"optionsr_hypothesis.sleeves.{candidate}", fromlist=["run_one_fold"]
-        )
+        mod = __import__(f"optionsr_hypothesis.sleeves.{candidate}", fromlist=["run_one_fold"])
         runner = getattr(mod, "run_one_fold", None)
         if callable(runner):
             return runner
@@ -385,7 +383,7 @@ def _expand_jobs(
 def _enforce_cap(jobs: int, cap: int, override: bool) -> None:
     if jobs > cap and not override:
         raise ValueError(
-            f"sweep would fan out {jobs} jobs (cap={cap}); " "pass override_cost_cap=True to bypass"
+            f"sweep would fan out {jobs} jobs (cap={cap}); pass override_cost_cap=True to bypass"
         )
 
 
@@ -422,9 +420,7 @@ def run_sweep(
         )
     else:
         records = [
-            _backtest_kernel(
-                job.symbol, job.sleeve, job.params, job.fold, kernel_mode=kernel_mode
-            )
+            _backtest_kernel(job.symbol, job.sleeve, job.params, job.fold, kernel_mode=kernel_mode)
             for job in jobs
         ]
     return pd.DataFrame.from_records(records)
@@ -447,9 +443,7 @@ def run_local_sweep(
 
     jobs = _expand_jobs(sleeve, universe, param_grid, folds)
     records = [
-        _backtest_kernel(
-            j.symbol, j.sleeve, j.params, j.fold, kernel_mode=kernel_mode
-        )
+        _backtest_kernel(j.symbol, j.sleeve, j.params, j.fold, kernel_mode=kernel_mode)
         for j in jobs
     ]
     return pd.DataFrame.from_records(records)

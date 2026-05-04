@@ -261,7 +261,7 @@ def compute_size(
     if cap_dollars > bp_remaining_dollars:
         cap_dollars = bp_remaining_dollars
         capped_by = "bp_remaining"
-    if cap_dollars < 0:
+    if cap_dollars < 0:  # pragma: no cover - defensive: caps are non-negative inputs
         cap_dollars = 0.0
         capped_by = capped_by or "negative_after_caps"
     rationale.append(

@@ -6,12 +6,13 @@ import datetime
 import json
 
 import pytest
-from factories import make_heartbeat_payload
 from monitor.heartbeat_watcher import (
     WATCHED_AGENTS,
     AgentHealthState,
     HeartbeatWatcher,
 )
+
+from agents.monitor.tests.factories import make_heartbeat_payload
 
 
 class TestAgentHealthState:

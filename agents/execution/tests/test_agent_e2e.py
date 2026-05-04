@@ -23,13 +23,21 @@ from execution.broker import (
 from execution.order_book import OrderStatus
 from execution.policies import ExecutionSettings
 from execution.reconciliation_outbound import OutboundReconciler
-from factories import (
-    make_circuit_breaker_set,
-    make_execution_context_update,
-    make_trade_approval,
-)
 from optionsr_agent.config import AgentConfig
 from optionsr_agent.redis_client import RedisClient
+
+try:
+    from agents.execution.tests.factories import (
+        make_circuit_breaker_set,
+        make_execution_context_update,
+        make_trade_approval,
+    )
+except ImportError:
+    from factories import (  # type: ignore[no-redef]
+        make_circuit_breaker_set,
+        make_execution_context_update,
+        make_trade_approval,
+    )
 
 UTC = datetime.UTC
 
