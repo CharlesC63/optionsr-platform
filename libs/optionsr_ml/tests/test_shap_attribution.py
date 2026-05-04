@@ -1,4 +1,3 @@
-# ruff: noqa: N806
 """Tests for ``optionsr_ml.shap_attribution`` and the report writer.
 
 Uses synthetic ``sklearn`` models — gradient-boosted trees, logistic
