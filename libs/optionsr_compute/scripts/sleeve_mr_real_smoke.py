@@ -32,7 +32,7 @@ from typing import Any
 
 import boto3
 import pandas as pd
-from optionsr_compute import data_loader, modal_runner  # type: ignore[import-not-found]
+from optionsr_compute import data_loader, modal_runner
 
 FIXTURE_PREFIX = "fixtures/smoke_2026_05_03"
 BUCKET = "optionsr-research-artifacts"
@@ -87,7 +87,7 @@ PARAM_GRID: list[dict[str, Any]] = [
 ]
 
 
-class _FixtureReader(data_loader.ThetaCacheReader):  # type: ignore[misc]
+class _FixtureReader(data_loader.ThetaCacheReader):
     """Re-roots the manifest URL onto the fixture prefix."""
 
     def __init__(self, s3_client: Any, local_root: str) -> None:
@@ -99,8 +99,8 @@ class _FixtureReader(data_loader.ThetaCacheReader):  # type: ignore[misc]
 
     def _load_manifest(self) -> dict[str, data_loader.CacheManifestEntry]:
         with self._lock:
-            if self._manifest is not None:  # type: ignore[has-type]
-                return self._manifest  # type: ignore[has-type,no-any-return]
+            if self._manifest is not None:
+                return self._manifest
             obj = self._client().get_object(
                 Bucket=BUCKET,
                 Key=f"{FIXTURE_PREFIX}/thetadata-cache/v1/manifest.json",
