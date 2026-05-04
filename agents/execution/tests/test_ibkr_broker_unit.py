@@ -1,4 +1,4 @@
-# ruff: noqa: N803, N815 — fakes mirror ib_async's mixedCase API surface
+# ruff: noqa: N815 — fakes mirror ib_async's mixedCase API surface
 """Unit tests for :class:`execution.ibkr_broker.IBKRBroker`.
 
 These tests stub ``ib_async`` with simple in-memory fakes so the full
