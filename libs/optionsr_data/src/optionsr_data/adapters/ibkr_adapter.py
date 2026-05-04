@@ -25,7 +25,7 @@ import contextlib
 import importlib
 import os
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import pandas as pd
 import structlog
@@ -369,7 +369,7 @@ class IBKRAdapter:
             raise LookupError(
                 f"IBKR returned None for qualified contract: {symbol} {sec_type} {exchange} {currency}"
             )
-        return first
+        return cast("Contract", first)
 
     def get_bars(
         self,
