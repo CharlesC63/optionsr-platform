@@ -43,6 +43,7 @@ members = [
     "services/visualization_spotgamma",
     "services/scanner_optionsr",
     "services/research_lab",
+    "services/cockpit_ui",
 ]
 
 [tool.uv.sources]
