@@ -15,6 +15,7 @@ members = [
     "optionsr-agent-regime",
     "optionsr-agent-risk",
     "optionsr-agent-signal-research",
+    "optionsr-alpha",
     "optionsr-backtest",
     "optionsr-bt",
     "optionsr-compute",
@@ -3202,6 +3203,31 @@ requires-dist = [
     { name = "redis", extras = ["hiredis"], specifier = ">=5.0" },
     { name = "structlog", specifier = ">=24.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
+]
+
+[[package]]
+name = "optionsr-alpha"
+version = "0.0.1"
+source = { editable = "libs/optionsr_alpha" }
+dependencies = [
+    { name = "numpy" },
+    { name = "pandas" },
+    { name = "scikit-learn" },
+]
+
+[package.optional-dependencies]
+dev = [
+    { name = "pytest" },
+    { name = "pytest-cov" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "numpy", specifier = ">=1.26" },
+    { name = "pandas", specifier = ">=2.2" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
+    { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5.0" },
+    { name = "scikit-learn", specifier = ">=1.5" },
 ]
 
 [[package]]

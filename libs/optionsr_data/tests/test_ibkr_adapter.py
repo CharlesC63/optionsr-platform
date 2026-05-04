@@ -1,4 +1,4 @@
-# ruff: noqa: N803, N815
+# ruff: noqa: N815
 """Tests for ``optionsr_data.adapters.ibkr_adapter``.
 
 The unit tests inject a mock ``ib_async`` module so they run without an actual
