@@ -24,7 +24,8 @@ from execution.broker import (
     categorise_error,
     new_trace_id,
 )
-from factories import make_legs, make_order_request
+
+from agents.execution.tests.factories import make_legs, make_order_request
 
 
 class TestCategoriseError:

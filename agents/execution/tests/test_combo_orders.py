@@ -11,7 +11,8 @@ from execution.combo_orders import (
     from_trade_approval,
     validate_legs,
 )
-from factories import make_legs, make_trade_approval
+
+from agents.execution.tests.factories import make_legs, make_trade_approval
 
 
 class TestClassify:

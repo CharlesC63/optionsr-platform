@@ -12,7 +12,8 @@ from execution.order_book import (
     working_order_ids,
     working_trade_ids,
 )
-from factories import make_order_request
+
+from agents.execution.tests.factories import make_order_request
 
 UTC = datetime.UTC
 

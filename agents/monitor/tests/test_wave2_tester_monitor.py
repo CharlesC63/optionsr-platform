@@ -45,11 +45,6 @@ if _tests_dir not in sys.path:
     sys.path.insert(0, _tests_dir)
 
 import fakeredis.aioredis  # noqa: E402  # type: ignore[import-untyped]
-from factories import (  # noqa: E402
-    make_fill_report,
-    make_heartbeat_payload,
-    make_position_delta,
-)
 from monitor.agent import MonitorAgent  # noqa: E402
 from monitor.cemetery import CemeteryWriter  # noqa: E402
 from monitor.heartbeat_watcher import HeartbeatWatcher  # noqa: E402
@@ -63,6 +58,12 @@ from monitor.reconciliation import BrokerSnapshot, ReconciliationEngine  # noqa:
 from optionsr_agent.config import AgentConfig, Environment  # noqa: E402
 from optionsr_agent.redis_client import RedisClient  # noqa: E402
 from optionsr_agent.schema_loader import SchemaLoader  # noqa: E402
+
+from agents.monitor.tests.factories import (  # noqa: E402
+    make_fill_report,
+    make_heartbeat_payload,
+    make_position_delta,
+)
 
 # ---------------------------------------------------------------------------
 # Shared fixtures

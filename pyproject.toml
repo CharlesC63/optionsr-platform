@@ -106,6 +106,7 @@ minversion = "8.0"
 addopts = "-ra -q --strict-markers --cov-report=term-missing --import-mode=importlib"
 testpaths = ["tests", "libs", "agents", "services"]
 asyncio_mode = "auto"
+consider_namespace_packages = true
 
 [tool.coverage.run]
 branch = true

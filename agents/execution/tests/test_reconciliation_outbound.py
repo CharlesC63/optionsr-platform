@@ -17,8 +17,9 @@ from execution.broker import BrokerEvent, BrokerEventType, OrderAction
 from execution.order_book import Order, OrderStatus
 from execution.reconciliation_outbound import OutboundReconciler
 from execution.slippage import build_measurement
-from factories import make_order_request
 from optionsr_agent.redis_client import RedisClient
+
+from agents.execution.tests.factories import make_order_request
 
 UTC = datetime.UTC
 

@@ -20,7 +20,11 @@ permissions:
 
 env:
   PYTHON_VERSION: "3.12"
-  UV_VERSION: "0.4.18"
+  # Pinned to a uv version that supports `uv sync --all-packages` (added in
+  # 0.4.27). Older versions like 0.4.18 install only the root project's
+  # extras, leaving every workspace member's deps (numpy/asyncpg/boto3/etc.)
+  # unresolved and tests/typecheck/lint all collapse on import errors.
+  UV_VERSION: "0.5.11"
 
 jobs:
   lint:
@@ -32,7 +36,7 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
       - name: Install workspace
-        run: uv sync --all-extras
+        run: uv sync --all-extras --all-packages
       - name: Ruff check
         run: uv run ruff check .
       - name: Ruff format check
@@ -46,7 +50,7 @@ jobs:
       - uses: astral-sh/setup-uv@v3
         with:
           version: ${{ env.UV_VERSION }}
-      - run: uv sync --all-extras
+      - run: uv sync --all-extras --all-packages
       - name: Mypy
         run: uv run mypy libs agents services
 
@@ -58,7 +62,7 @@ jobs:
       - uses: astral-sh/setup-uv@v3
         with:
           version: ${{ env.UV_VERSION }}
-      - run: uv sync --all-extras
+      - run: uv sync --all-extras --all-packages
       - name: Pytest with coverage (80% global floor)
         run: |
           uv run pytest \
@@ -112,7 +116,7 @@ jobs:
       - uses: astral-sh/setup-uv@v3
         with:
           version: ${{ env.UV_VERSION }}
-      - run: uv sync --all-extras
+      - run: uv sync --all-extras --all-packages
       - name: Evaluate parity gate (live mode, advisory)
         continue-on-error: true
         run: |

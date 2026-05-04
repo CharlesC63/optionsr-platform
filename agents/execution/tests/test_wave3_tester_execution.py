@@ -55,15 +55,16 @@ from execution.order_book import OrderBook, OrderStatus
 from execution.policies import ExecutionSettings
 from execution.reconciliation_outbound import OutboundReconciler
 from execution.slippage import compute_slippage
-from factories import (
+from optionsr_agent.config import AgentConfig
+from optionsr_agent.redis_client import RedisClient
+from optionsr_agent.schema_loader import SchemaLoader
+
+from agents.execution.tests.factories import (
     make_execution_context_update,
     make_legs,
     make_order_request,
     make_trade_approval,
 )
-from optionsr_agent.config import AgentConfig
-from optionsr_agent.redis_client import RedisClient
-from optionsr_agent.schema_loader import SchemaLoader
 
 UTC = datetime.UTC
 

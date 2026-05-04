@@ -103,9 +103,7 @@ def _seed_full_cache(s3: Any) -> None:
                 "month": 1,
                 "row_count": 2,
                 "sha256": chains_sha,
-                "s3_key": data_loader._partition_s3_key(
-                    "SPY", "options_chains", 2024, 1
-                ),
+                "s3_key": data_loader._partition_s3_key("SPY", "options_chains", 2024, 1),
                 "written_at": "x",
                 "kernel_version": "x",
             },
@@ -154,9 +152,7 @@ def test_real_kernel_with_seeded_cache(tmp_path: Path, monkeypatch: pytest.Monke
     monkeypatch.setattr(
         modal_runner,
         "_build_reader",
-        lambda: data_loader.ThetaCacheReader(
-            local_cache_dir=str(tmp_path), s3_client=s3
-        ),
+        lambda: data_loader.ThetaCacheReader(local_cache_dir=str(tmp_path), s3_client=s3),
     )
 
     out = modal_runner._backtest_kernel(
@@ -185,9 +181,7 @@ def test_real_kernel_empty_bars_returns_zeroed(
     monkeypatch.setattr(
         modal_runner,
         "_build_reader",
-        lambda: data_loader.ThetaCacheReader(
-            local_cache_dir=str(tmp_path), s3_client=s3
-        ),
+        lambda: data_loader.ThetaCacheReader(local_cache_dir=str(tmp_path), s3_client=s3),
     )
     out = modal_runner._backtest_kernel(
         "SPY", "default", {}, ("2024-01-01", "2024-01-31"), kernel_mode="real"
@@ -247,17 +241,13 @@ def test_run_local_sweep_synthetic_default() -> None:
 
 
 @mock_aws
-def test_run_local_sweep_real_uses_cache(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_run_local_sweep_real_uses_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     s3 = boto3.client("s3", region_name="us-east-1")
     _seed_full_cache(s3)
     monkeypatch.setattr(
         modal_runner,
         "_build_reader",
-        lambda: data_loader.ThetaCacheReader(
-            local_cache_dir=str(tmp_path), s3_client=s3
-        ),
+        lambda: data_loader.ThetaCacheReader(local_cache_dir=str(tmp_path), s3_client=s3),
     )
     df = modal_runner.run_local_sweep(
         sleeve="a2",
