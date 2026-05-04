@@ -143,6 +143,20 @@ class ThetaCacheReader:
         df = self._load_range(symbol, "options_chains", d, d, date_col="asof_date")
         return df
 
+    def load_chains_range(
+        self,
+        symbol: str,
+        start: str | datetime.date,
+        end: str | datetime.date,
+    ) -> pd.DataFrame:
+        """Load every chain row whose ``asof_date`` falls in ``[start, end]``.
+
+        Used by sleeve runners that walk the fold day-by-day and need to
+        look up an EOD chain snapshot per entry date.
+        """
+
+        return self._load_range(symbol, "options_chains", start, end, date_col="asof_date")
+
     def load_eod_greeks(self, symbol: str, asof_date: str | datetime.date) -> pd.DataFrame:
         d = _coerce_date(asof_date)
         return self._load_range(symbol, "eod_greeks", d, d, date_col="asof_date")
