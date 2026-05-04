@@ -42,3 +42,12 @@ packages = ["src/risk"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+
+[tool.coverage.run]
+branch = true
+source = ["src/risk"]
+omit = [
+    # Deploy-time entry point (uvicorn launcher) — exercised in production
+    # only, not by unit tests.
+    "*/risk/__main__.py",
+]

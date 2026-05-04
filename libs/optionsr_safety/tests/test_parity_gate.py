@@ -96,8 +96,10 @@ class TestFailureModes:
 
     def test_stale_status_blocks_live(self, tmp_path: Path) -> None:
         path = _write_status(tmp_path, _all_passing())
-        # Fast-forward "now" by 8 days.
-        gate = Gate(status_path=path, now=NOW + timedelta(days=8))
+        # Fast-forward "now" 8 days past the file's actual mtime so the
+        # stale-window check fires regardless of when the suite runs.
+        file_mtime = datetime.fromtimestamp(path.stat().st_mtime, tz=UTC)
+        gate = Gate(status_path=path, now=file_mtime + timedelta(days=8))
         decision = gate.check(RunMode.LIVE)
         assert decision.allowed is False
         assert any("stale" in f for f in decision.failures)

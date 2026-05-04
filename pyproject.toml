@@ -106,11 +106,18 @@ minversion = "8.0"
 addopts = "-ra -q --strict-markers --cov-report=term-missing --import-mode=importlib"
 testpaths = ["tests", "libs", "agents", "services"]
 asyncio_mode = "auto"
+consider_namespace_packages = true
 
 [tool.coverage.run]
 branch = true
 source = ["libs", "agents", "services"]
-omit = ["*/tests/*", "*/__init__.py"]
+omit = [
+    "*/tests/*",
+    "*/__init__.py",
+    # Deploy-time uvicorn entry points — exercised only in production by
+    # `python -m <agent>`, not by unit tests.
+    "*/__main__.py",
+]
 
 [tool.coverage.report]
 fail_under = 80

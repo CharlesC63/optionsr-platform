@@ -235,7 +235,7 @@ class RegimeAgent(BaseAgent):
         if self._pg_pool is None:
             return
         try:
-            async with self._pg_pool.acquire() as conn:
+            async with self._pg_pool.acquire() as conn:  # type: ignore[no-untyped-call]
                 row = await conn.fetchrow(
                     "SELECT regime_label FROM regime_snapshots ORDER BY snapshot_ts DESC LIMIT 1"
                 )
@@ -631,7 +631,7 @@ class RegimeAgent(BaseAgent):
         )
 
         try:
-            async with self._pg_pool.acquire() as conn:  # type: ignore[no-untyped-call,unused-ignore]
+            async with self._pg_pool.acquire() as conn:  # type: ignore[no-untyped-call]  # type: ignore[no-untyped-call,unused-ignore]
                 await conn.execute(sql, *params)
         except Exception as exc:
             self.log.warning(

@@ -14,15 +14,16 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from factories import (
-    make_fill_report,
-    make_position_delta,
-    make_slippage_report,
-)
 from monitor.agent import MonitorAgent
 from monitor.policies import MonitorSettings
 from optionsr_agent.config import AgentConfig
 from optionsr_agent.redis_client import RedisClient
+
+from agents.monitor.tests.factories import (
+    make_fill_report,
+    make_position_delta,
+    make_slippage_report,
+)
 
 
 @pytest.fixture

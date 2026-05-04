@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -21,7 +22,7 @@ tracer = trace.get_tracer(SERVICE_NAME)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Decision #11: indicator parity gate. The cockpit ingests TOS-derived
     # signals; refuse to start in live or live-shadow mode if any of the 7
     # required indicators has a missing, skipped, failing, or stale parity

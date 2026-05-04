@@ -6,6 +6,7 @@ Phase 1 wires the actual responsibilities described in PLAN.md.
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -24,7 +25,7 @@ tracer = trace.get_tracer(AGENT_NAME)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # Decision #11: refuse to start in live or live-shadow mode if any TOS
     # indicator parity test is missing, skipped, failing, or stale. Backtest
     # mode is exempt.

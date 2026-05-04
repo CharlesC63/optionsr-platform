@@ -90,15 +90,11 @@ def _seed_manifest(s3: Any, entries: list[dict[str, Any]]) -> None:
 
 class TestHelpers:
     def test_enumerate_months(self) -> None:
-        out = data_loader._enumerate_months(
-            datetime.date(2024, 1, 5), datetime.date(2024, 3, 1)
-        )
+        out = data_loader._enumerate_months(datetime.date(2024, 1, 5), datetime.date(2024, 3, 1))
         assert out == [(2024, 1), (2024, 2), (2024, 3)]
 
     def test_enumerate_months_reversed_empty(self) -> None:
-        out = data_loader._enumerate_months(
-            datetime.date(2024, 3, 1), datetime.date(2024, 1, 1)
-        )
+        out = data_loader._enumerate_months(datetime.date(2024, 3, 1), datetime.date(2024, 1, 1))
         assert out == []
 
     def test_partition_s3_key(self) -> None:
@@ -123,9 +119,7 @@ def test_load_bars_downloads_from_s3(tmp_path: Path) -> None:
     df_in = _bars_df(
         [datetime.date(2024, 1, 2), datetime.date(2024, 1, 3), datetime.date(2024, 1, 4)]
     )
-    key, sha = _seed_partition(
-        s3, symbol="SPY", dataset="bars", year=2024, month=1, df=df_in
-    )
+    key, sha = _seed_partition(s3, symbol="SPY", dataset="bars", year=2024, month=1, df=df_in)
     _seed_manifest(
         s3,
         [
@@ -143,22 +137,13 @@ def test_load_bars_downloads_from_s3(tmp_path: Path) -> None:
         ],
     )
 
-    reader = data_loader.ThetaCacheReader(
-        local_cache_dir=str(tmp_path), s3_client=s3
-    )
+    reader = data_loader.ThetaCacheReader(local_cache_dir=str(tmp_path), s3_client=s3)
     out = reader.load_bars("SPY", "2024-01-02", "2024-01-04")
     assert len(out) == 3
     assert list(out["close"]) == [100.5, 100.5, 100.5]
 
     # Local file written.
-    expected_local = (
-        tmp_path
-        / "bars"
-        / "symbol=SPY"
-        / "year=2024"
-        / "month=01"
-        / "data.parquet"
-    )
+    expected_local = tmp_path / "bars" / "symbol=SPY" / "year=2024" / "month=01" / "data.parquet"
     assert expected_local.exists()
 
 
@@ -173,9 +158,7 @@ def test_load_bars_filters_by_date_window(tmp_path: Path) -> None:
             datetime.date(2024, 1, 31),
         ]
     )
-    key, sha = _seed_partition(
-        s3, symbol="SPY", dataset="bars", year=2024, month=1, df=df_in
-    )
+    key, sha = _seed_partition(s3, symbol="SPY", dataset="bars", year=2024, month=1, df=df_in)
     _seed_manifest(
         s3,
         [
@@ -192,9 +175,7 @@ def test_load_bars_filters_by_date_window(tmp_path: Path) -> None:
             }
         ],
     )
-    reader = data_loader.ThetaCacheReader(
-        local_cache_dir=str(tmp_path), s3_client=s3
-    )
+    reader = data_loader.ThetaCacheReader(local_cache_dir=str(tmp_path), s3_client=s3)
     out = reader.load_bars("SPY", "2024-01-04", "2024-01-15")
     assert len(out) == 2
     assert datetime.date(2024, 1, 5) in list(out["date"])
@@ -205,9 +186,7 @@ def test_load_bars_filters_by_date_window(tmp_path: Path) -> None:
 def test_load_bars_uses_local_cache_on_second_call(tmp_path: Path) -> None:
     s3 = _make_bucket()
     df_in = _bars_df([datetime.date(2024, 1, 2)])
-    key, sha = _seed_partition(
-        s3, symbol="SPY", dataset="bars", year=2024, month=1, df=df_in
-    )
+    key, sha = _seed_partition(s3, symbol="SPY", dataset="bars", year=2024, month=1, df=df_in)
     _seed_manifest(
         s3,
         [
@@ -234,14 +213,10 @@ def test_load_bars_uses_local_cache_on_second_call(tmp_path: Path) -> None:
 
     data_loader.ThetaCacheReader._download = _spy_download  # type: ignore[method-assign]
     try:
-        reader = data_loader.ThetaCacheReader(
-            local_cache_dir=str(tmp_path), s3_client=s3
-        )
+        reader = data_loader.ThetaCacheReader(local_cache_dir=str(tmp_path), s3_client=s3)
         reader.load_bars("SPY", "2024-01-01", "2024-01-31")
         # Manifest is cached, but a fresh reader to bypass the in-memory dict:
-        reader2 = data_loader.ThetaCacheReader(
-            local_cache_dir=str(tmp_path), s3_client=s3
-        )
+        reader2 = data_loader.ThetaCacheReader(local_cache_dir=str(tmp_path), s3_client=s3)
         reader2.load_bars("SPY", "2024-01-01", "2024-01-31")
     finally:
         data_loader.ThetaCacheReader._download = real_download  # type: ignore[method-assign]
@@ -254,9 +229,7 @@ def test_load_bars_uses_local_cache_on_second_call(tmp_path: Path) -> None:
 def test_local_sha_mismatch_triggers_redownload(tmp_path: Path) -> None:
     s3 = _make_bucket()
     df_in = _bars_df([datetime.date(2024, 1, 2)])
-    key, sha = _seed_partition(
-        s3, symbol="SPY", dataset="bars", year=2024, month=1, df=df_in
-    )
+    key, sha = _seed_partition(s3, symbol="SPY", dataset="bars", year=2024, month=1, df=df_in)
     _seed_manifest(
         s3,
         [
@@ -279,9 +252,7 @@ def test_local_sha_mismatch_triggers_redownload(tmp_path: Path) -> None:
     local_dir.mkdir(parents=True)
     (local_dir / "data.parquet").write_bytes(b"not a parquet file")
 
-    reader = data_loader.ThetaCacheReader(
-        local_cache_dir=str(tmp_path), s3_client=s3
-    )
+    reader = data_loader.ThetaCacheReader(local_cache_dir=str(tmp_path), s3_client=s3)
     out = reader.load_bars("SPY", "2024-01-01", "2024-01-31")
     assert len(out) == 1
     # File must now be the real Parquet (size > our 19-byte stub).
@@ -292,9 +263,7 @@ def test_local_sha_mismatch_triggers_redownload(tmp_path: Path) -> None:
 def test_remote_sha_mismatch_raises(tmp_path: Path) -> None:
     s3 = _make_bucket()
     df_in = _bars_df([datetime.date(2024, 1, 2)])
-    key, _real_sha = _seed_partition(
-        s3, symbol="SPY", dataset="bars", year=2024, month=1, df=df_in
-    )
+    key, _real_sha = _seed_partition(s3, symbol="SPY", dataset="bars", year=2024, month=1, df=df_in)
     _seed_manifest(
         s3,
         [
@@ -312,9 +281,7 @@ def test_remote_sha_mismatch_raises(tmp_path: Path) -> None:
         ],
     )
 
-    reader = data_loader.ThetaCacheReader(
-        local_cache_dir=str(tmp_path), s3_client=s3
-    )
+    reader = data_loader.ThetaCacheReader(local_cache_dir=str(tmp_path), s3_client=s3)
     with pytest.raises(ValueError, match="sha256 mismatch"):
         reader.load_bars("SPY", "2024-01-02", "2024-01-02")
 
@@ -323,9 +290,7 @@ def test_remote_sha_mismatch_raises(tmp_path: Path) -> None:
 def test_missing_manifest_entry_returns_empty(tmp_path: Path) -> None:
     s3 = _make_bucket()
     _seed_manifest(s3, [])  # empty
-    reader = data_loader.ThetaCacheReader(
-        local_cache_dir=str(tmp_path), s3_client=s3
-    )
+    reader = data_loader.ThetaCacheReader(local_cache_dir=str(tmp_path), s3_client=s3)
     out = reader.load_bars("SPY", "2024-01-01", "2024-01-31")
     assert out.empty
 
@@ -368,9 +333,7 @@ def test_load_chains_single_asof_filters(tmp_path: Path) -> None:
             }
         ],
     )
-    reader = data_loader.ThetaCacheReader(
-        local_cache_dir=str(tmp_path), s3_client=s3
-    )
+    reader = data_loader.ThetaCacheReader(local_cache_dir=str(tmp_path), s3_client=s3)
     out = reader.load_chains("SPY", "2024-01-02")
     assert len(out) == 2
     assert all(out["asof_date"] == datetime.date(2024, 1, 2))
@@ -391,9 +354,7 @@ def test_load_eod_greeks_returns_filtered(tmp_path: Path) -> None:
             "iv": [0.18, 0.19],
         }
     )
-    key, sha = _seed_partition(
-        s3, symbol="SPY", dataset="eod_greeks", year=2024, month=1, df=df_in
-    )
+    key, sha = _seed_partition(s3, symbol="SPY", dataset="eod_greeks", year=2024, month=1, df=df_in)
     _seed_manifest(
         s3,
         [
@@ -410,9 +371,7 @@ def test_load_eod_greeks_returns_filtered(tmp_path: Path) -> None:
             }
         ],
     )
-    reader = data_loader.ThetaCacheReader(
-        local_cache_dir=str(tmp_path), s3_client=s3
-    )
+    reader = data_loader.ThetaCacheReader(local_cache_dir=str(tmp_path), s3_client=s3)
     out = reader.load_eod_greeks("SPY", "2024-01-03")
     assert len(out) == 1
     assert float(out.iloc[0]["delta"]) == 0.6
@@ -422,9 +381,7 @@ def test_load_eod_greeks_returns_filtered(tmp_path: Path) -> None:
 def test_verify_sha_disabled_accepts_corrupt_local(tmp_path: Path) -> None:
     s3 = _make_bucket()
     df_in = _bars_df([datetime.date(2024, 1, 2)])
-    key, sha = _seed_partition(
-        s3, symbol="SPY", dataset="bars", year=2024, month=1, df=df_in
-    )
+    key, sha = _seed_partition(s3, symbol="SPY", dataset="bars", year=2024, month=1, df=df_in)
     _seed_manifest(
         s3,
         [

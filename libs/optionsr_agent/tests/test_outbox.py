@@ -74,8 +74,8 @@ async def test_drain_delivers_published_message(pg_pool: asyncpg.Pool) -> None: 
     async def handler(record: dict[str, Any]) -> None:
         received.append(record)
 
-    count = await client.drain(agent_id="receiver", batch_size=10, handler=handler)
-    assert count == 1
+    result = await client.drain(agent_id="receiver", batch_size=10, handler=handler)
+    assert result == {"processed": 1, "failed": []}
     assert len(received) == 1
     assert received[0]["message_type"] == "heartbeat"
     assert received[0]["agent_from"] == "sender"
@@ -207,7 +207,7 @@ async def test_skip_locked_no_double_delivery(pg_pool: asyncpg.Pool) -> None:  #
         client.drain(agent_id="consumer", batch_size=10, handler=handler),
     )
 
-    total = sum(results)
+    total = sum(r["processed"] for r in results)
     assert total == 10, f"Expected 10 total deliveries, got {total}"
     assert len(delivered_ids) == len(set(delivered_ids)), "No row should be delivered twice"
 
