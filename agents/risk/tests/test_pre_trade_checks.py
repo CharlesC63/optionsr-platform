@@ -487,9 +487,7 @@ def test_check_correlation_below_half_cap_passes(
     assert result.ok
 
 
-def test_run_book_caps_with_overrides(
-    empty_snapshot, risk_settings: RiskSettings
-) -> None:
+def test_run_book_caps_with_overrides(empty_snapshot, risk_settings: RiskSettings) -> None:
     """F-F-01: when global caps are passed, the function builds an effective
     settings shim — covers lines 505-510."""
     result = run_book_caps(
@@ -530,9 +528,7 @@ def test_check_buying_power_proposed_over_remaining_separate_path(
     assert result.reason == RejectionReason.BP_INSUFFICIENT
 
 
-def test_run_book_caps_only_per_name_override(
-    empty_snapshot, risk_settings: RiskSettings
-) -> None:
+def test_run_book_caps_only_per_name_override(empty_snapshot, risk_settings: RiskSettings) -> None:
     """Only ``global_per_name_cap_pct`` override — covers branch 506->508."""
     result = run_book_caps(
         underlying="AAPL",
@@ -547,9 +543,7 @@ def test_run_book_caps_only_per_name_override(
     assert result.ok
 
 
-def test_run_book_caps_only_per_day_override(
-    empty_snapshot, risk_settings: RiskSettings
-) -> None:
+def test_run_book_caps_only_per_day_override(empty_snapshot, risk_settings: RiskSettings) -> None:
     """Only ``global_per_day_risk_cap_pct`` override — covers branch 508->510."""
     result = run_book_caps(
         underlying="AAPL",

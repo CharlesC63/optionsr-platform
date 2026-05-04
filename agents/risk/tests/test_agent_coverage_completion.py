@@ -161,9 +161,7 @@ async def test_supervisor_task_restart_logs_then_succeeds(
             raise RuntimeError("transient")
 
     # Make the backoff sleep instantaneous to keep the test fast.
-    monkeypatch.setattr(
-        type(risk_agent), "_BACKOFF_SEQUENCE", (0.0, 0.0, 0.0, 0.0, 0.0)
-    )
+    monkeypatch.setattr(type(risk_agent), "_BACKOFF_SEQUENCE", (0.0, 0.0, 0.0, 0.0, 0.0))
     await risk_agent._supervised_task("transient-then-ok", factory, stop)
     assert attempts == 2
 
@@ -237,9 +235,7 @@ async def test_apply_allocation_update_global_caps_invalid_swallowed(
 
 async def test_circuit_breaker_empty_scope_ignored(risk_agent: RiskAgent) -> None:
     """An open event with no scope is dropped on the floor."""
-    await risk_agent._on_circuit_breaker(
-        "ev", json.dumps({"scope": "", "status": "open"})
-    )
+    await risk_agent._on_circuit_breaker("ev", json.dumps({"scope": "", "status": "open"}))
     assert risk_agent.active_breakers == {}
 
 
@@ -291,9 +287,7 @@ async def test_on_signal_library_paused_then_retired_then_validated(
     )
     assert "S" in risk_agent.retired_signals
     assert "S" not in risk_agent.paused_signals
-    await risk_agent._on_signal_library(
-        "ev", json.dumps({"signal_id": "S", "new_status": "live"})
-    )
+    await risk_agent._on_signal_library("ev", json.dumps({"signal_id": "S", "new_status": "live"}))
     assert "S" not in risk_agent.retired_signals
 
 
@@ -315,9 +309,7 @@ async def test_candidate_with_all_v2_fields_skips_warning(
     )
     risk_agent._sleeve_status["A"] = "active"
     cand = candidate_factory(bid_ask_spread_pct="0.01")
-    await risk_agent.process_candidate_batch(
-        {"trace_id": str(uuid.uuid4()), "candidates": [cand]}
-    )
+    await risk_agent.process_candidate_batch({"trace_id": str(uuid.uuid4()), "candidates": [cand]})
 
 
 async def test_build_regime_snapshot_with_exec_context_no_override(
@@ -539,9 +531,7 @@ async def test_candidate_logs_warning_when_v2_fields_missing(
         await risk_agent.process_candidate_batch(
             {"trace_id": str(uuid.uuid4()), "candidates": [cand]}
         )
-    assert any(
-        "candidate_signal_v2_fields_missing" in r.message for r in caplog.records
-    )
+    assert any("candidate_signal_v2_fields_missing" in r.message for r in caplog.records)
 
 
 # ---------------------------------------------------------------------------
