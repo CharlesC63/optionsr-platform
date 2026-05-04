@@ -63,9 +63,9 @@ resource "aws_cloudwatch_dashboard" "broker" {
         width  = 24
         height = 6
         properties = {
-          title   = "IB Gateway last 50 errors"
-          region  = data.aws_region.current.name
-          query   = "SOURCE '/optionsr/prod/ib-gateway' | fields @timestamp, @message | filter @message like /(?i)error|disconnect|reject/ | sort @timestamp desc | limit 50"
+          title  = "IB Gateway last 50 errors"
+          region = data.aws_region.current.name
+          query  = "SOURCE '/optionsr/prod/ib-gateway' | fields @timestamp, @message | filter @message like /(?i)error|disconnect|reject/ | sort @timestamp desc | limit 50"
         }
       },
     ]
