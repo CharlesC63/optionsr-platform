@@ -7,3 +7,8 @@
 # explicit owner approval (Master Plan v2 §8 / Job 7 contract).
 signal_library/  @CharlesC63
 hypotheses/  @CharlesC63
+
+# Phase 6 closure: Risk Agent owns the EV gates, sizing tier ladder,
+# book-level caps, and the no-trade ledger. Changes require explicit
+# owner approval. (M15 — Master Plan v2 §8.)
+agents/risk/  @CharlesC63
