@@ -189,17 +189,13 @@ class TestVWAP:
         assert out.notna().all()
 
     def test_vwap_rolling_window(self, ohlcv: pd.DataFrame) -> None:
-        out = fl.vwap(
-            ohlcv["high"], ohlcv["low"], ohlcv["close"], ohlcv["volume"], window=20
-        )
+        out = fl.vwap(ohlcv["high"], ohlcv["low"], ohlcv["close"], ohlcv["volume"], window=20)
         assert out.iloc[:19].isna().all()
         assert out.iloc[20:].notna().all()
 
     def test_vwap_rejects_invalid_window(self, ohlcv: pd.DataFrame) -> None:
         with pytest.raises(ValueError):
-            fl.vwap(
-                ohlcv["high"], ohlcv["low"], ohlcv["close"], ohlcv["volume"], window=0
-            )
+            fl.vwap(ohlcv["high"], ohlcv["low"], ohlcv["close"], ohlcv["volume"], window=0)
 
 
 class TestMFI:

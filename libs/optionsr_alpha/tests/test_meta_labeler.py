@@ -166,9 +166,7 @@ class TestMetaLabeler:
         class Spy:
             classes_: np.ndarray = np.array([0, 1])
 
-            def fit(
-                self, X: Any, y: Any, sample_weight: Any | None = None
-            ) -> Spy:
+            def fit(self, X: Any, y: Any, sample_weight: Any | None = None) -> Spy:
                 captured["sample_weight"] = sample_weight
                 self.classes_ = np.array([0, 1])
                 return self

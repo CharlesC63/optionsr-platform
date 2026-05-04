@@ -47,9 +47,7 @@ def purge_train_indices(
     for t0, t1 in test_times.items():
         if pd.isna(t1):
             continue
-        overlap = train.index.to_series().between(t0, t1) | (
-            (train >= t0) & (train.index <= t1)
-        )
+        overlap = train.index.to_series().between(t0, t1) | ((train >= t0) & (train.index <= t1))
         train = train.loc[~overlap]
     return train.index
 

@@ -73,9 +73,7 @@ def _resolve_vertical_barriers(
         return vertical_barrier.reindex(events_index)
     if isinstance(vertical_barrier, pd.DatetimeIndex):
         if len(vertical_barrier) != len(events_index):
-            raise ValueError(
-                "vertical_barrier index length must match events index"
-            )
+            raise ValueError("vertical_barrier index length must match events index")
         return pd.Series(vertical_barrier, index=events_index)
     if isinstance(vertical_barrier, int):
         if vertical_barrier <= 0:
@@ -187,8 +185,12 @@ def apply_triple_barrier(
         pt_threshold = pt_mult * target if pt_mult > 0 else None
         sl_threshold = -sl_mult * target if sl_mult > 0 else None
 
-        pt_hits = log_path[log_path >= pt_threshold].index if pt_threshold is not None else pd.Index([])
-        sl_hits = log_path[log_path <= sl_threshold].index if sl_threshold is not None else pd.Index([])
+        pt_hits = (
+            log_path[log_path >= pt_threshold].index if pt_threshold is not None else pd.Index([])
+        )
+        sl_hits = (
+            log_path[log_path <= sl_threshold].index if sl_threshold is not None else pd.Index([])
+        )
 
         first_pt = pt_hits[0] if len(pt_hits) else pd.NaT
         first_sl = sl_hits[0] if len(sl_hits) else pd.NaT

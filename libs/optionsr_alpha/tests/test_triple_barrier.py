@@ -14,9 +14,7 @@ class TestApplyTripleBarrier:
         # +5% on day 3 → upper hit when pt=1.0 with target=0.04
         prices = pd.Series([100, 100, 100, 105, 102, 101, 100, 99, 98, 97], index=idx, dtype=float)
         events = pd.DataFrame({"trgt": [0.04]}, index=[idx[0]])
-        out = tb.apply_triple_barrier(
-            prices, events, pt_sl=(1.0, 1.0), vertical_barrier=5
-        )
+        out = tb.apply_triple_barrier(prices, events, pt_sl=(1.0, 1.0), vertical_barrier=5)
         assert out.labels.loc[idx[0], "bin"] == 1
         assert out.labels.loc[idx[0], "t1"] == idx[3]
         assert out.labels.loc[idx[0], "ret"] > 0
@@ -25,9 +23,7 @@ class TestApplyTripleBarrier:
         idx = pd.date_range("2024-01-01", periods=10, freq="D")
         prices = pd.Series([100, 100, 100, 95, 95, 95, 95, 95, 95, 95], index=idx, dtype=float)
         events = pd.DataFrame({"trgt": [0.04]}, index=[idx[0]])
-        out = tb.apply_triple_barrier(
-            prices, events, pt_sl=(1.0, 1.0), vertical_barrier=5
-        )
+        out = tb.apply_triple_barrier(prices, events, pt_sl=(1.0, 1.0), vertical_barrier=5)
         assert out.labels.loc[idx[0], "bin"] == -1
         assert out.labels.loc[idx[0], "ret"] < 0
 
@@ -90,7 +86,9 @@ class TestApplyTripleBarrier:
 
     def test_vertical_barrier_none_disabled(self) -> None:
         idx = pd.date_range("2024-01-01", periods=10, freq="D")
-        prices = pd.Series([100, 100, 105, 105, 105, 105, 105, 105, 105, 105], index=idx, dtype=float)
+        prices = pd.Series(
+            [100, 100, 105, 105, 105, 105, 105, 105, 105, 105], index=idx, dtype=float
+        )
         events = pd.DataFrame({"trgt": [0.04]}, index=[idx[0]])
         out = tb.apply_triple_barrier(prices, events, pt_sl=(1.0, 1.0), vertical_barrier=None)
         # Upper barrier hit on day 2 (5% > 4%)
@@ -106,10 +104,14 @@ class TestApplyTripleBarrier:
 
     def test_uses_vol_target_when_no_trgt_column(self) -> None:
         idx = pd.date_range("2024-01-01", periods=10, freq="D")
-        prices = pd.Series([100, 105, 105, 105, 105, 105, 105, 105, 105, 105], index=idx, dtype=float)
+        prices = pd.Series(
+            [100, 105, 105, 105, 105, 105, 105, 105, 105, 105], index=idx, dtype=float
+        )
         events = pd.DataFrame(index=[idx[0]])
         vol = pd.Series(0.04, index=idx)
-        out = tb.apply_triple_barrier(prices, events, pt_sl=(1.0, 1.0), vertical_barrier=5, vol_target=vol)
+        out = tb.apply_triple_barrier(
+            prices, events, pt_sl=(1.0, 1.0), vertical_barrier=5, vol_target=vol
+        )
         assert out.labels.loc[idx[0], "bin"] == 1
 
     def test_no_target_no_vol_uses_unit(self) -> None:

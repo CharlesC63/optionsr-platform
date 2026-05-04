@@ -116,7 +116,9 @@ def adx(
         raise ValueError(f"period must be positive, got {period}")
     up_move = high.diff()
     down_move = -low.diff()
-    plus_dm = pd.Series(np.where((up_move > down_move) & (up_move > 0), up_move, 0.0), index=high.index)
+    plus_dm = pd.Series(
+        np.where((up_move > down_move) & (up_move > 0), up_move, 0.0), index=high.index
+    )
     minus_dm = pd.Series(
         np.where((down_move > up_move) & (down_move > 0), down_move, 0.0), index=high.index
     )
@@ -146,7 +148,9 @@ def aroon(high: pd.Series, low: pd.Series, period: int = 14) -> pd.DataFrame:
     def _bars_since_min(arr: np.ndarray) -> float:
         return float(window - 1 - int(np.argmin(arr)))
 
-    bars_since_high = high.rolling(window=window, min_periods=window).apply(_bars_since_max, raw=True)
+    bars_since_high = high.rolling(window=window, min_periods=window).apply(
+        _bars_since_max, raw=True
+    )
     bars_since_low = low.rolling(window=window, min_periods=window).apply(_bars_since_min, raw=True)
     aroon_up = 100.0 * (period - bars_since_high) / period
     aroon_down = 100.0 * (period - bars_since_low) / period
