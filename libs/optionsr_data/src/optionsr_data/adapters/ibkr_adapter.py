@@ -362,7 +362,14 @@ class IBKRAdapter:
             raise LookupError(
                 f"could not qualify IBKR contract: {symbol} {sec_type} {exchange} {currency}"
             )
-        return qualified[0]
+        # qualified is a list[Contract | None] when contract is a single Contract;
+        # filter out Nones and take the first qualified Contract.
+        first = qualified[0] if isinstance(qualified, list) else qualified
+        if first is None:
+            raise LookupError(
+                f"IBKR returned None for qualified contract: {symbol} {sec_type} {exchange} {currency}"
+            )
+        return first
 
     def get_bars(
         self,
