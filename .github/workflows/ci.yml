@@ -176,3 +176,28 @@ jobs:
       - name: terraform validate
         working-directory: infra/environments/dev
         run: terraform validate
+
+  signal-yaml-gate:
+    # Phase 4 / Master Plan v2 §8 (Job 7 in this file's numbering).
+    # When a PR touches signal_library/, require a matching hypothesis
+    # doc with Sweep / Ablation / Walk-Forward sections plus an
+    # experiment artifact reference. PRs that don't touch
+    # signal_library/ pass trivially.
+    name: signal-yaml-gate
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Detect changed files
+        run: |
+          git fetch origin ${{ github.base_ref }} --depth=1 || true
+          git diff --name-only origin/${{ github.base_ref }}...HEAD > /tmp/changed_files.txt
+          echo "--- changed files ---"
+          cat /tmp/changed_files.txt
+      - name: Enforce signal YAML gate
+        run: python scripts/ci/signal_yaml_gate.py --changed-files-from /tmp/changed_files.txt --repo-root .

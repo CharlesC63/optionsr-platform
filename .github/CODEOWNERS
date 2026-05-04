@@ -1,0 +1,9 @@
+# OptionsR — CODEOWNERS
+#
+# Default owner for everything in the repo.
+*  @CharlesC63
+
+# Phase 4 closure: signal definitions and hypothesis docs require
+# explicit owner approval (Master Plan v2 §8 / Job 7 contract).
+signal_library/  @CharlesC63
+hypotheses/  @CharlesC63
