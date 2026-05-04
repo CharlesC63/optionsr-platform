@@ -72,9 +72,7 @@ class UnusualWhalesClient:
     ) -> None:
         key = api_key or os.environ.get("UW_API_KEY")
         if not key:
-            raise UnusualWhalesAuthError(
-                "UW_API_KEY is not set; pass api_key= or set the env var."
-            )
+            raise UnusualWhalesAuthError("UW_API_KEY is not set; pass api_key= or set the env var.")
         self._api_key = key
         self._base_url = (base_url or self.DEFAULT_BASE_URL).rstrip("/")
         self._timeout = timeout
@@ -100,9 +98,7 @@ class UnusualWhalesClient:
         except httpx.HTTPError as exc:
             raise UnusualWhalesError(f"UW request failed: {exc}") from exc
         if response.status_code >= 400:
-            raise UnusualWhalesError(
-                f"UW {response.status_code} on {path}: {response.text[:200]}"
-            )
+            raise UnusualWhalesError(f"UW {response.status_code} on {path}: {response.text[:200]}")
         body = response.json()
         if isinstance(body, dict) and "data" in body:
             return body["data"]
@@ -163,9 +159,7 @@ class UnusualWhalesClient:
 
     async def market_tide(self, interval_5m: bool = False) -> Any:
         """M11 — broad market sentiment composite."""
-        return await self._get(
-            "/api/market/market-tide", params={"interval_5m": interval_5m}
-        )
+        return await self._get("/api/market/market-tide", params={"interval_5m": interval_5m})
 
     async def congress_recent_trades(self, limit: int = 100) -> Any:
         """M12 — politician trade overlay feed."""
