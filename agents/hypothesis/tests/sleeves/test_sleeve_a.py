@@ -168,9 +168,7 @@ _KERNEL_REQUIRED_FIELDS = {
 
 class TestResultShape:
     def test_zero_trade_result_has_required_fields(self) -> None:
-        out = _empty_result(
-            "SPY", SLEEVE_ID, {"x": 1}, ("2024-01-02", "2024-03-29")
-        )
+        out = _empty_result("SPY", SLEEVE_ID, {"x": 1}, ("2024-01-02", "2024-03-29"))
         assert set(out) == _KERNEL_REQUIRED_FIELDS
         assert out["n_trades"] == 0
         assert math.isnan(out["sharpe"])
@@ -639,9 +637,7 @@ class TestChainHelpers:
         assert _quote_spread(row) == 0.0
 
     def test_chains_at_no_match_returns_none(self) -> None:
-        chains = pd.DataFrame(
-            {"asof_date": [datetime.date(2024, 1, 3)], "strike": [100.0]}
-        )
+        chains = pd.DataFrame({"asof_date": [datetime.date(2024, 1, 3)], "strike": [100.0]})
         assert _chains_at(chains, datetime.date(2024, 1, 2)) is None
 
     def test_chains_at_empty_returns_none(self) -> None:
@@ -705,9 +701,7 @@ class TestChainHelpers:
     def test_lookup_quote_chains_today_empty(self) -> None:
         chains = pd.DataFrame()
         assert (
-            _lookup_quote(
-                chains, datetime.date(2024, 1, 2), datetime.date(2024, 2, 1), 100.0
-            )
+            _lookup_quote(chains, datetime.date(2024, 1, 2), datetime.date(2024, 2, 1), 100.0)
             is None
         )
 
@@ -852,9 +846,7 @@ class TestDecideExit:
         return base
 
     def _bar(self, close: float = 100.0, high: float = 101.0, low: float = 99.0) -> pd.Series:
-        return pd.Series(
-            {"close": close, "high": high, "low": low, "atr14": 1.0, "date": None}
-        )
+        return pd.Series({"close": close, "high": high, "low": low, "atr14": 1.0, "date": None})
 
     def test_time_stop_at_dte_band_high(self) -> None:
         out = _decide_exit(
@@ -1111,9 +1103,7 @@ class TestSummarise:
         )
 
     def test_no_trades_returns_empty(self) -> None:
-        out = _summarise(
-            [], symbol="SPY", sleeve=SLEEVE_ID, params={}, fold=("a", "b")
-        )
+        out = _summarise([], symbol="SPY", sleeve=SLEEVE_ID, params={}, fold=("a", "b"))
         assert out["n_trades"] == 0
         assert math.isnan(out["sharpe"])
 
@@ -1223,9 +1213,7 @@ class TestRunOneFoldIntegration:
     def test_fires_trades_on_ema_stack_aligned_token(self) -> None:
         # Strong, low-vol uptrend so the stack stays aligned long enough
         # for trades to fire.
-        bars = _trending_bars(
-            start="2022-01-02", end="2024-12-31", drift=0.0020, vol=0.008, seed=7
-        )
+        bars = _trending_bars(start="2022-01-02", end="2024-12-31", drift=0.0020, vol=0.008, seed=7)
         chains = _eod_chains(bars)
         out = run_one_fold(
             symbol="TEST",
@@ -1249,9 +1237,7 @@ class TestRunOneFoldIntegration:
         # Strong uptrend -> at least one entry should clear the stack gate.
         assert out["n_trades"] >= 1
 
-    def test_wiring_proven_logged_on_first_entry(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_wiring_proven_logged_on_first_entry(self, caplog: pytest.LogCaptureFixture) -> None:
         bars = _trending_bars(start="2023-01-02", end="2024-12-31", drift=0.0015, vol=0.012)
         chains = _eod_chains(bars)
         with caplog.at_level(logging.INFO, logger="optionsr_hypothesis.sleeves.sleeve_a"):
@@ -1273,9 +1259,7 @@ class TestRunOneFoldIntegration:
                 chains=chains,
             )
         assert out["n_trades"] >= 1
-        wiring_records = [
-            r for r in caplog.records if "WIRING_PROVEN" in r.getMessage()
-        ]
+        wiring_records = [r for r in caplog.records if "WIRING_PROVEN" in r.getMessage()]
         assert wiring_records, "WIRING_PROVEN log marker not emitted"
         # Marker fires at most once per fold.
         assert len(wiring_records) == 1
@@ -1306,9 +1290,7 @@ class TestRunOneFoldIntegration:
                 chains=None,
             )
         assert out["n_trades"] == 0
-        wiring_records = [
-            r for r in caplog.records if "WIRING_PROVEN" in r.getMessage()
-        ]
+        wiring_records = [r for r in caplog.records if "WIRING_PROVEN" in r.getMessage()]
         assert not wiring_records
 
     def test_no_chain_data_path_zero_trades_no_exception(self) -> None:
@@ -1362,9 +1344,7 @@ class TestRunOneFoldIntegration:
         assert out["n_trades"] == 0
 
     def test_downtrend_data_no_trades(self) -> None:
-        bars = _trending_bars(
-            start="2023-01-02", end="2024-12-31", drift=-0.0020, vol=0.012
-        )
+        bars = _trending_bars(start="2023-01-02", end="2024-12-31", drift=-0.0020, vol=0.012)
         chains = _eod_chains(bars)
         out = run_one_fold(
             symbol="TEST",
