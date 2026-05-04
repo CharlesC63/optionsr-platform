@@ -1,0 +1,32 @@
+# Copy to terraform.tfvars and fill in. NEVER commit terraform.tfvars.
+# Discover subnet IDs and VPC CIDR with:
+#   aws --profile optionsr ec2 describe-vpcs --vpc-ids vpc-07fc6663b3154974a
+#   aws --profile optionsr ec2 describe-subnets --filters Name=vpc-id,Values=vpc-07fc6663b3154974a
+
+region      = "us-east-1"
+aws_profile = "optionsr"
+
+vpc_id   = "vpc-07fc6663b3154974a"
+vpc_cidr = "10.0.0.0/16" # replace with the real CIDR
+
+# Two AZs minimum.
+private_subnet_ids = [
+  "subnet-REPLACE-private-a",
+  "subnet-REPLACE-private-b",
+]
+public_subnet_ids = [
+  "subnet-REPLACE-public-a",
+  "subnet-REPLACE-public-b",
+]
+
+research_artifacts_bucket_arn = "arn:aws:s3:::optionsr-research-artifacts"
+
+# Optional. Email subscriber for SNS alerts.
+alert_email = ""
+
+# Optional EC2 key pair for emergency SSM bypass. Leave "" for SSM-only.
+ssh_key_name = ""
+
+# Bootstrap-only — flip true on the very first apply to create the state
+# bucket + lock table, then flip back to false and migrate state.
+bootstrap_state_backend = false

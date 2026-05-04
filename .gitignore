@@ -216,3 +216,21 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl
+crash.log
+crash.*.log
+tfplan.bin
+tfplan.txt
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+backend.tf.bak
+backend.tf.real
