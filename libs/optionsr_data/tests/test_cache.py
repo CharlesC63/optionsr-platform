@@ -4,7 +4,6 @@ The ``FakeS3`` stub mirrors boto3's keyword-argument contract (Bucket,
 Key, Body), so PEP-8 lower-case argument names do not apply.
 """
 
-
 from __future__ import annotations
 
 from typing import Any
