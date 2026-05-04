@@ -32,6 +32,7 @@ members = [
     "libs/optionsr_db",
     "libs/optionsr_compute",
     "libs/optionsr_alpha",
+    "libs/optionsr_replay",
     "agents/orchestrator",
     "agents/regime",
     "agents/hypothesis",
@@ -57,6 +58,7 @@ optionsr-agent = { workspace = true }
 optionsr-db = { workspace = true }
 optionsr-compute = { workspace = true }
 optionsr-alpha = { workspace = true }
+optionsr-replay = { workspace = true }
 
 [tool.ruff]
 line-length = 100
