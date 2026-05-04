@@ -3244,6 +3244,8 @@ dependencies = [
     { name = "optionsr-core" },
     { name = "optionsr-data" },
     { name = "pandas" },
+    { name = "pyyaml" },
+    { name = "scipy" },
 ]
 
 [package.optional-dependencies]
@@ -3258,6 +3260,8 @@ requires-dist = [
     { name = "optionsr-data", editable = "libs/optionsr_data" },
     { name = "pandas", specifier = ">=2.2" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
+    { name = "pyyaml", specifier = ">=6.0" },
+    { name = "scipy", specifier = ">=1.11" },
 ]
 
 [[package]]

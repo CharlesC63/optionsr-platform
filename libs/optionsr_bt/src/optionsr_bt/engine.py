@@ -170,9 +170,7 @@ class BacktestEngine:
                 pos.quantity = signed_qty
                 pos.avg_price = d.price
                 pos.open_ts = d.timestamp
-            elif (pos.quantity > 0 and signed_qty < 0) or (
-                pos.quantity < 0 and signed_qty > 0
-            ):
+            elif (pos.quantity > 0 and signed_qty < 0) or (pos.quantity < 0 and signed_qty > 0):
                 close_qty = min(abs(pos.quantity), abs(signed_qty))
                 direction = 1 if pos.quantity > 0 else -1
                 gross = direction * close_qty * (d.price - pos.avg_price)
@@ -191,9 +189,7 @@ class BacktestEngine:
                 )
                 remaining = abs(pos.quantity) - close_qty
                 if remaining == 0:
-                    pos.quantity = signed_qty + (
-                        direction * close_qty
-                    )  # zero, plus any over-close
+                    pos.quantity = signed_qty + (direction * close_qty)  # zero, plus any over-close
                     if pos.quantity != 0:
                         pos.avg_price = d.price
                         pos.open_ts = d.timestamp
@@ -205,9 +201,7 @@ class BacktestEngine:
                     # avg_price unchanged on partial close
             else:
                 new_qty = pos.quantity + signed_qty
-                pos.avg_price = (
-                    pos.avg_price * pos.quantity + d.price * signed_qty
-                ) / new_qty
+                pos.avg_price = (pos.avg_price * pos.quantity + d.price * signed_qty) / new_qty
                 pos.quantity = new_qty
 
             if self._position_hook is not None:

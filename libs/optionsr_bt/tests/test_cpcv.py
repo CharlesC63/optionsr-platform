@@ -62,11 +62,7 @@ class TestCPCVSplits:
     def test_embargo_shrinks_train(self) -> None:
         ts = _ts(120)
         no_emb = list(cpcv_splits(ts, CPCVConfig(n_splits=6, n_test_groups=2)))
-        with_emb = list(
-            cpcv_splits(
-                ts, CPCVConfig(n_splits=6, n_test_groups=2, embargo_pct=0.05)
-            )
-        )
+        with_emb = list(cpcv_splits(ts, CPCVConfig(n_splits=6, n_test_groups=2, embargo_pct=0.05)))
         assert len(no_emb) == len(with_emb)
         for (tr_a, _), (tr_b, _) in zip(no_emb, with_emb, strict=True):
             assert len(tr_b) <= len(tr_a)
@@ -197,18 +193,12 @@ class TestPBO:
 
     def test_pbo_rejects_shape_mismatch(self) -> None:
         with pytest.raises(ValueError, match="equal shape"):
-            probability_of_backtest_overfitting(
-                np.zeros((3, 4)), np.zeros((3, 5))
-            )
+            probability_of_backtest_overfitting(np.zeros((3, 4)), np.zeros((3, 5)))
 
     def test_pbo_rejects_1d(self) -> None:
         with pytest.raises(ValueError, match="2D"):
-            probability_of_backtest_overfitting(
-                np.zeros(4), np.zeros(4)
-            )
+            probability_of_backtest_overfitting(np.zeros(4), np.zeros(4))
 
     def test_pbo_rejects_too_few(self) -> None:
         with pytest.raises(ValueError, match="at least"):
-            probability_of_backtest_overfitting(
-                np.zeros((1, 5)), np.zeros((1, 5))
-            )
+            probability_of_backtest_overfitting(np.zeros((1, 5)), np.zeros((1, 5)))

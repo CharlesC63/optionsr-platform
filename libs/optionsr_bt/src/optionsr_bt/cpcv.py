@@ -52,9 +52,7 @@ class CPCVConfig:
         if self.n_splits < 2:
             raise ValueError("n_splits must be >= 2")
         if self.n_test_groups < 1 or self.n_test_groups >= self.n_splits:
-            raise ValueError(
-                "n_test_groups must satisfy 1 <= n_test_groups < n_splits"
-            )
+            raise ValueError("n_test_groups must satisfy 1 <= n_test_groups < n_splits")
         if not 0.0 <= self.embargo_pct < 1.0:
             raise ValueError("embargo_pct must be in [0, 1)")
 
@@ -71,9 +69,7 @@ def cpcv_splits(
 
     n = len(timestamps)
     if n < config.n_splits:
-        raise ValueError(
-            f"need at least n_splits={config.n_splits} observations, got {n}"
-        )
+        raise ValueError(f"need at least n_splits={config.n_splits} observations, got {n}")
 
     boundaries = np.linspace(0, n, config.n_splits + 1, dtype=int)
     groups: list[np.ndarray] = [
@@ -94,9 +90,7 @@ def cpcv_splits(
             for j in range(max(0, test_lo - embargo), test_lo):
                 excluded.add(j)
 
-        train_idx = np.array(
-            [i for i in range(n) if i not in excluded], dtype=np.int64
-        )
+        train_idx = np.array([i for i in range(n) if i not in excluded], dtype=np.int64)
 
         if len(train_idx) > 0 and len(test_idx) > 0:
             yield train_idx, test_idx
@@ -171,9 +165,7 @@ def deflated_sharpe_ratio(
             + euler_mascheroni * norm.ppf(1.0 - 1.0 / (n_trials * math.e))
         )
 
-    return probabilistic_sharpe_ratio(
-        sr=sr, sr_benchmark=e_max, n=n, skew=skew, kurt=kurt
-    )
+    return probabilistic_sharpe_ratio(sr=sr, sr_benchmark=e_max, n=n, skew=skew, kurt=kurt)
 
 
 def probability_of_backtest_overfitting(

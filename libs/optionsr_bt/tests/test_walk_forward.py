@@ -23,15 +23,11 @@ class TestWalkForwardConfig:
 
     def test_validates_embargo(self) -> None:
         with pytest.raises(ValueError, match="embargo_days"):
-            WalkForwardConfig(
-                train_window_days=10, test_window_days=5, embargo_days=-1
-            )
+            WalkForwardConfig(train_window_days=10, test_window_days=5, embargo_days=-1)
 
     def test_validates_mode(self) -> None:
         with pytest.raises(ValueError, match="mode"):
-            WalkForwardConfig(
-                train_window_days=10, test_window_days=5, mode="bogus"
-            )
+            WalkForwardConfig(train_window_days=10, test_window_days=5, mode="bogus")
 
     def test_anchored_default(self) -> None:
         c = WalkForwardConfig(train_window_days=10, test_window_days=5)
@@ -41,22 +37,16 @@ class TestWalkForwardConfig:
 class TestSplits:
     def test_anchored_grows_train_window(self) -> None:
         ts = _ts(60)
-        cfg = WalkForwardConfig(
-            train_window_days=10, test_window_days=5, mode="anchored"
-        )
+        cfg = WalkForwardConfig(train_window_days=10, test_window_days=5, mode="anchored")
         splits = list(walk_forward_splits(ts, cfg))
         assert len(splits) >= 2
 
         train_sizes = [len(tr) for tr, _ in splits]
-        assert all(
-            train_sizes[i] >= train_sizes[i - 1] for i in range(1, len(train_sizes))
-        )
+        assert all(train_sizes[i] >= train_sizes[i - 1] for i in range(1, len(train_sizes)))
 
     def test_rolling_keeps_train_size_bounded(self) -> None:
         ts = _ts(60)
-        cfg = WalkForwardConfig(
-            train_window_days=10, test_window_days=5, mode="rolling"
-        )
+        cfg = WalkForwardConfig(train_window_days=10, test_window_days=5, mode="rolling")
         splits = list(walk_forward_splits(ts, cfg))
         train_sizes = [len(tr) for tr, _ in splits]
         assert max(train_sizes) <= 10
@@ -69,12 +59,8 @@ class TestSplits:
 
     def test_embargo_skips_observations(self) -> None:
         ts = _ts(60)
-        cfg_no_embargo = WalkForwardConfig(
-            train_window_days=10, test_window_days=5, embargo_days=0
-        )
-        cfg_embargo = WalkForwardConfig(
-            train_window_days=10, test_window_days=5, embargo_days=3
-        )
+        cfg_no_embargo = WalkForwardConfig(train_window_days=10, test_window_days=5, embargo_days=0)
+        cfg_embargo = WalkForwardConfig(train_window_days=10, test_window_days=5, embargo_days=3)
         no_emb = list(walk_forward_splits(ts, cfg_no_embargo))
         emb = list(walk_forward_splits(ts, cfg_embargo))
         # Embargo eats time, so we expect equal-or-fewer splits.
@@ -123,9 +109,7 @@ class TestSplits:
             list(walk_forward_splits(pd.Index([1, 2, 3]), cfg))  # type: ignore[arg-type]
 
     def test_rejects_non_monotonic_index(self) -> None:
-        ts = pd.DatetimeIndex(
-            ["2024-01-03", "2024-01-01", "2024-01-02"]
-        )
+        ts = pd.DatetimeIndex(["2024-01-03", "2024-01-01", "2024-01-02"])
         cfg = WalkForwardConfig(train_window_days=1, test_window_days=1)
         with pytest.raises(ValueError, match="monotonic"):
             list(walk_forward_splits(ts, cfg))

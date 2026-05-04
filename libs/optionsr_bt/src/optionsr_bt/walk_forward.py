@@ -34,9 +34,7 @@ class WalkForwardConfig:
         if self.embargo_days < 0:
             raise ValueError("embargo_days must be non-negative")
         if self.mode not in {"anchored", "rolling"}:
-            raise ValueError(
-                f"mode must be 'anchored' or 'rolling', got {self.mode!r}"
-            )
+            raise ValueError(f"mode must be 'anchored' or 'rolling', got {self.mode!r}")
 
 
 def walk_forward_splits(
@@ -71,9 +69,7 @@ def walk_forward_splits(
         if test_start > timestamps[-1]:
             break
 
-        train_start = (
-            series_start if config.mode == "anchored" else train_end - train_delta
-        )
+        train_start = series_start if config.mode == "anchored" else train_end - train_delta
 
         train_mask = (timestamps >= train_start) & (timestamps < train_end)
         test_mask = (timestamps >= test_start) & (timestamps < test_end)
