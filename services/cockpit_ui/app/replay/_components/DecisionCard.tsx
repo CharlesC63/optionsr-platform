@@ -165,7 +165,31 @@ export function DecisionCard({ bar }: { bar: ReplayBar | null }) {
           {bar.reason}
         </p>
       </section>
+
+      <ShapOverlay barId={`${bar.symbol}-${bar.ts}`} />
     </div>
+  );
+}
+
+// Hook for the Sleeve B4 SHAP overlay. Owned by the B4 quant — when
+// their feature-attribution payload is wired into the replay dataset,
+// this component reads `bar.shap` (or fetches per-bar) and renders
+// the contribution bars. Render-only stub today so the slot exists
+// and the contract is visible. Toggle with NEXT_PUBLIC_SHAP_OVERLAY=true.
+function ShapOverlay({ barId }: { barId: string }) {
+  if (process.env.NEXT_PUBLIC_SHAP_OVERLAY !== "true") return null;
+  return (
+    <section
+      aria-label="SHAP feature attribution (B4)"
+      className="rounded border border-dashed border-border bg-surface-alt p-2 text-xs text-text-muted"
+      data-testid="shap-overlay-stub"
+      data-bar-id={barId}
+    >
+      <div className="font-medium text-text">SHAP overlay</div>
+      <p className="mt-0.5">
+        Stub — Sleeve B4 will populate per-bar feature attributions.
+      </p>
+    </section>
   );
 }
 
