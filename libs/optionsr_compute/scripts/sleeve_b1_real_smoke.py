@@ -116,7 +116,7 @@ class _FixtureReader(data_loader.ThetaCacheReader):
             return out
 
 
-def _build_fixture_factory(s3: Any, local_root: str):
+def _build_fixture_factory(s3: Any, local_root: str) -> Any:
     def _factory() -> Any:
         return _FixtureReader(s3, local_root)
 
@@ -137,7 +137,7 @@ def _normalize_row(row: dict[str, Any]) -> dict[str, Any]:
     return {k: _safe_float(v) for k, v in row.items()}
 
 
-def _run_sweep(reader_factory) -> pd.DataFrame:
+def _run_sweep(reader_factory: Any) -> pd.DataFrame:
     original = modal_runner._build_reader
     modal_runner._build_reader = reader_factory
     try:
@@ -161,7 +161,9 @@ def _force_placeholder_resolver() -> Any:
     """Monkey-patch the resolver to skip sleeve_b1 module discovery."""
 
     original = modal_runner._resolve_sleeve_runner
-    modal_runner._resolve_sleeve_runner = lambda _sleeve: modal_runner._default_run_one_fold
+    modal_runner._resolve_sleeve_runner = (  # type: ignore[assignment]
+        lambda _sleeve: modal_runner._default_run_one_fold
+    )
     return original
 
 
