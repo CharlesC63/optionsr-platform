@@ -17,8 +17,9 @@ from __future__ import annotations
 
 import math
 from enum import Enum
+from typing import Any
 
-from pydantic import Field
+from pydantic import BaseModel, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # F-H-05: tier boundary tolerance. Floats arriving from the harness can
@@ -233,6 +234,101 @@ def recommend_status(
     if n_trades < settings.min_n_trades_for_live:
         return RecommendedStatus.paper_live
     return RecommendedStatus.live
+
+
+# ---------------------------------------------------------------------------
+# UW (Unusual Whales) filter-enforcement policy
+# ---------------------------------------------------------------------------
+#
+# Master Plan v2 §C and §8 Phase 4 DoD: "Charts generate trades. UW filters
+# them. Never reverse."  Unusual Whales is a *post-candidate filter* — it
+# vetoes or annotates candidates produced by primary chart/microstructure
+# signal generators. Treating UW as a primary generator inverts the data
+# flow (UW data is sparse, latency-bound, and not coverage-complete enough
+# to seed candidates) and is therefore disallowed at the config layer.
+#
+# The :func:`validate_signal_config` helper is the single chokepoint where
+# the policy is enforced.  It raises ``pydantic.ValidationError`` whenever
+# a config declares Unusual Whales as the primary generator. The
+# Hypothesis Agent, the Signal Research Agent, and the future cockpit
+# Research Lab all call this validator before persisting any signal
+# config.
+
+# Aliases that resolve to "Unusual Whales" — kept lowercase for case-
+# insensitive matching.  The set is intentionally small and explicit;
+# a typo like ``unusualwhales-flow`` is *not* matched (and that is by
+# design — the validator should fail loud, not silently let an unknown
+# string through).
+_UW_ALIASES: frozenset[str] = frozenset(
+    {
+        "uw",
+        "unusual_whales",
+        "unusualwhales",
+        "unusual-whales",
+        "unusual whales",
+    }
+)
+
+
+def _is_uw(name: str | None) -> bool:
+    """Return ``True`` if ``name`` refers to Unusual Whales."""
+    if not name:
+        return False
+    return name.strip().lower() in _UW_ALIASES
+
+
+class SignalConfig(BaseModel):
+    """Minimal pydantic model used to validate a signal config payload.
+
+    The contract is small on purpose: production signal YAMLs carry many
+    more fields (sizing, risk, instrumentation), but the *only* invariant
+    Phase 4 enforces here is the UW-as-filter rule.  All other fields
+    pass through via ``model_config = {"extra": "allow"}`` so callers can
+    feed in their full YAML without losing data.
+
+    Fields:
+        signal_id:           Stable identifier (e.g. ``b3_capitulation_long``).
+        primary_generator:   Name of the primary signal generator. Must
+                             NOT be a UW alias.
+        post_candidate_filters: List of post-candidate filter names. UW
+                             is allowed (and expected) here.
+    """
+
+    model_config = {"extra": "allow"}
+
+    signal_id: str = Field(min_length=1)
+    primary_generator: str = Field(min_length=1)
+    post_candidate_filters: list[str] = Field(default_factory=list)
+
+    @field_validator("primary_generator")
+    @classmethod
+    def _reject_uw_as_primary(cls, value: str) -> str:
+        if _is_uw(value):
+            raise ValueError(
+                "Unusual Whales (UW) is a post-candidate filter per Master "
+                "Plan §C; it must not be configured as the primary signal "
+                "generator. Move 'UW' to post_candidate_filters and pick a "
+                "chart/microstructure generator (e.g. ema_stack, capitulation, "
+                "vol_skew) as primary."
+            )
+        return value
+
+
+def validate_signal_config(config: dict[str, Any]) -> SignalConfig:
+    """Validate a raw signal-config dict; raise ``ValidationError`` on UW-as-primary.
+
+    Args:
+        config: Raw config dict (typically loaded from a signal YAML in
+                ``signal_library/``).
+
+    Returns:
+        A fully-validated :class:`SignalConfig`.
+
+    Raises:
+        pydantic.ValidationError: The config violates a constraint —
+            most notably, declares UW as ``primary_generator``.
+    """
+    return SignalConfig.model_validate(config)
 
 
 def cap_kelly_fraction(raw_kelly: float, settings: SignalResearchSettings) -> float:
