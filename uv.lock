@@ -3469,6 +3469,7 @@ dependencies = [
     { name = "hmmlearn" },
     { name = "numpy" },
     { name = "optionsr-core" },
+    { name = "optuna" },
     { name = "pandas" },
     { name = "scikit-learn" },
 ]
@@ -3479,7 +3480,6 @@ dev = [
     { name = "pytest" },
 ]
 ml = [
-    { name = "optuna" },
     { name = "shap" },
 ]
 
@@ -3489,7 +3489,7 @@ requires-dist = [
     { name = "hmmlearn", specifier = ">=0.3" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "optionsr-core", editable = "libs/optionsr_core" },
-    { name = "optuna", marker = "extra == 'ml'", specifier = ">=3.6" },
+    { name = "optuna", specifier = ">=3.6" },
     { name = "pandas", specifier = ">=2.2" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
     { name = "scikit-learn", specifier = ">=1.5" },
