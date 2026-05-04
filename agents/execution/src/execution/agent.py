@@ -103,10 +103,21 @@ class ExecutionAgent(BaseAgent):
             self._broker: BrokerProtocol = broker
         elif self.exec_settings.broker_mode == "mock":
             self._broker = MockBroker()
+        elif self.exec_settings.broker_mode == "ib_async":
+            from execution.ibkr_broker import IBKRBroker
+
+            self._broker = IBKRBroker(
+                host=self.exec_settings.ibkr_host,
+                port=self.exec_settings.ibkr_port,
+                client_id=self.exec_settings.ibkr_client_id,
+                account=self.exec_settings.ibkr_account,
+                connect_timeout_s=self.exec_settings.ibkr_connect_timeout_s,
+                order_timeout_s=self.exec_settings.ibkr_order_timeout_s,
+                is_paper=self.exec_settings.ibkr_is_paper,
+                logger=self.log,
+            )
         else:
-            # ib_async broker wiring lands in PR #26 (IBKRBroker). Until
-            # that merges, only ``mock`` is wired here.
-            raise RuntimeError(f"broker_mode={self.exec_settings.broker_mode!r} is not yet wired")
+            raise RuntimeError(f"broker_mode={self.exec_settings.broker_mode!r} is not supported")
         # State
         self.order_book = OrderBook()
         self.slippage_tracker = SlippageTracker(
