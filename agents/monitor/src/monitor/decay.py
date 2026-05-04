@@ -650,3 +650,160 @@ class DecayDetector:
                 )
 
         return state, events
+
+
+# ---------------------------------------------------------------------------
+# Pure-function detector API (Series-in, Result-out)
+#
+# These wrap the stateful primitives above for use by offline / batch /
+# fixture-driven analyses. They take a full pandas Series of observations,
+# replay the detector across it, and return a plain result dataclass with
+# the firing index, the firing flag, and the terminal statistic.
+#
+# No I/O, no Redis, no logging — pure functions that the monitor agent and
+# tests can both call.
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class CUSUMResult:
+    """Result of a CUSUM replay across a full series."""
+
+    fired: bool
+    fire_index: int | None
+    current_statistic: float
+
+
+@dataclass(frozen=True)
+class PHResult:
+    """Result of a Page-Hinkley replay across a full series."""
+
+    fired: bool
+    fire_index: int | None
+    current_statistic: float
+
+
+@dataclass(frozen=True)
+class SPRTResult:
+    """Result of an SPRT replay across a full returns series."""
+
+    decision: str
+    fire_index: int | None
+    log_likelihood_ratio: float
+
+
+def cusum_detect(
+    rolling_sharpe: Any,
+    threshold: float,
+    drift: float = 0.5,
+) -> CUSUMResult:
+    """Replay CUSUM across a series of rolling Sharpe values.
+
+    Args:
+        rolling_sharpe: Iterable / pandas Series of rolling Sharpe values.
+        threshold: Decision threshold h.
+        drift: Slack parameter k (half the minimum detectable shift).
+
+    Returns:
+        CUSUMResult capturing fired flag, fire index, terminal S_hi.
+    """
+    state = CUSUMState()
+    fire_index: int | None = None
+    fired = False
+    for i, value in enumerate(rolling_sharpe):
+        state, alarm = cusum_update(state, float(value), k=drift, h=threshold)
+        if alarm and not fired:
+            fired = True
+            fire_index = i
+    return CUSUMResult(
+        fired=fired,
+        fire_index=fire_index,
+        current_statistic=state.s_hi,
+    )
+
+
+def page_hinkley_detect(
+    t_statistic: Any,
+    threshold: float,
+    alpha: float = 0.1,
+) -> PHResult:
+    """Replay the Page-Hinkley test across a series.
+
+    Args:
+        t_statistic: Iterable / pandas Series of observations.
+        threshold: Alarm threshold lambda.
+        alpha: Minimum change magnitude delta.
+
+    Returns:
+        PHResult capturing fired flag, fire index, terminal (cumsum-min).
+    """
+    state = PageHinkleyState()
+    fire_index: int | None = None
+    fired = False
+    for i, value in enumerate(t_statistic):
+        state, alarm = page_hinkley_update(state, float(value), delta=alpha, threshold=threshold)
+        if alarm and not fired:
+            fired = True
+            fire_index = i
+    return PHResult(
+        fired=fired,
+        fire_index=fire_index,
+        current_statistic=state.cumsum - state.minimum,
+    )
+
+
+def sprt_detect(
+    returns: Any,
+    h0_mean: float,
+    h1_mean: float,
+    alpha: float = 0.10,
+    beta: float = 0.20,
+) -> SPRTResult:
+    """Replay an SPRT across a returns series with continuous Gaussian LLR.
+
+    Tests H0: mean = h0_mean against H1: mean = h1_mean assuming common
+    variance estimated from the input series. Stops at Wald boundaries.
+
+    Args:
+        returns: Iterable / pandas Series of per-period returns.
+        h0_mean: Null hypothesis mean (alive).
+        h1_mean: Alternative hypothesis mean (dead).
+        alpha: Type-I error rate.
+        beta: Type-II error rate.
+
+    Returns:
+        SPRTResult with decision in {"H0", "H1", "continue"}.
+    """
+    series = [float(r) for r in returns]
+    n = len(series)
+    if n < 2:
+        return SPRTResult(decision="continue", fire_index=None, log_likelihood_ratio=0.0)
+
+    sigma = statistics.stdev(series) if n >= 2 else 1.0
+    if sigma == 0.0:
+        sigma = 1.0
+
+    # Wald boundaries: LLR = log(L1/L0). Cross upper -> reject H0 (accept H1).
+    # Cross lower -> accept H0.
+    upper = math.log((1.0 - beta) / alpha)
+    lower = math.log(beta / (1.0 - alpha))
+
+    llr = 0.0
+    decision = "continue"
+    fire_index: int | None = None
+    for i, x in enumerate(series):
+        increment = ((h1_mean - h0_mean) * x - 0.5 * (h1_mean**2 - h0_mean**2)) / (sigma**2)
+        llr += increment
+        if decision == "continue":
+            if llr >= upper:
+                decision = "H1"
+                fire_index = i
+            elif llr <= lower:
+                decision = "H0"
+                fire_index = i
+
+    return SPRTResult(
+        decision=decision,
+        fire_index=fire_index,
+        log_likelihood_ratio=llr,
+    )
