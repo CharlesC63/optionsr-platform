@@ -3717,6 +3717,7 @@ dependencies = [
     { name = "opentelemetry-sdk" },
     { name = "optionsr-core" },
     { name = "optionsr-viz" },
+    { name = "pydantic" },
     { name = "structlog" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -3725,6 +3726,7 @@ dependencies = [
 dev = [
     { name = "httpx" },
     { name = "pytest" },
+    { name = "pytest-asyncio" },
 ]
 
 [package.metadata]
@@ -3737,7 +3739,9 @@ requires-dist = [
     { name = "opentelemetry-sdk", specifier = ">=1.27" },
     { name = "optionsr-core", editable = "libs/optionsr_core" },
     { name = "optionsr-viz", editable = "libs/optionsr_viz" },
+    { name = "pydantic", specifier = ">=2.7" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.0" },
+    { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.23" },
     { name = "structlog", specifier = ">=24.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
