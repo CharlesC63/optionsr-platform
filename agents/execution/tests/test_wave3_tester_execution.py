@@ -506,7 +506,10 @@ class TestCircuitBreakerMidFlight:
         assert order is not None and order.status is OrderStatus.SUBMITTED
 
         # Trip a blocking breaker BEFORE the TIMEOUT is dispatched
-        from factories import make_circuit_breaker_set
+        try:
+            from agents.execution.tests.factories import make_circuit_breaker_set
+        except ImportError:
+            from factories import make_circuit_breaker_set
 
         await agent._on_circuit_breaker(
             make_circuit_breaker_set(scope="global", status="open", action="halt")

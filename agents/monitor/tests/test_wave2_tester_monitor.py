@@ -651,41 +651,38 @@ class TestReconciliationBrokerDownPath:
 class TestSchemaValidation:
     """Validate that all four published message types conform to their schemas."""
 
-    def test_health_report_payload_validates(
+    @pytest.mark.asyncio
+    async def test_health_report_payload_validates(
         self,
         schema_loader: SchemaLoader,
         monitor_agent: MonitorAgent,
     ) -> None:
         """agent_health_report payload must pass schema validation."""
-        import asyncio
         import datetime as dt
 
-        async def _build_payload() -> dict[str, Any]:
-            health_snapshot = await monitor_agent._hb_watcher.get_health_snapshot()
-            overall_status = monitor_agent._hb_watcher.get_overall_status()
-            now = dt.datetime.now(tz=dt.UTC)
-            return {
-                "trace_id": "00000000-0000-0000-0000-000000000001",
-                "schema_version": 1,
-                "emitted_at": now.isoformat(),
-                "agent_id": "monitor",
-                "overall_status": overall_status,
-                "report_date": now.date().isoformat(),
-                "report_hour_utc": now.hour,
-                "build_version": monitor_agent.config.build_version,
-                "subsystems": {
-                    a["agent_id"]: {
-                        "status": MonitorAgent._map_heartbeat_status(a["status"]),
-                    }
-                    for a in health_snapshot
-                },
-                "redis_status": "ok",
-                "outbox_pending_count": None,
-                "last_successful_run_at": now.isoformat(),
-                "degraded_reasons": [],
-            }
-
-        payload = asyncio.get_event_loop().run_until_complete(_build_payload())
+        health_snapshot = await monitor_agent._hb_watcher.get_health_snapshot()
+        overall_status = monitor_agent._hb_watcher.get_overall_status()
+        now = dt.datetime.now(tz=dt.UTC)
+        payload = {
+            "trace_id": "00000000-0000-0000-0000-000000000001",
+            "schema_version": 1,
+            "emitted_at": now.isoformat(),
+            "agent_id": "monitor",
+            "overall_status": overall_status,
+            "report_date": now.date().isoformat(),
+            "report_hour_utc": now.hour,
+            "build_version": monitor_agent.config.build_version,
+            "subsystems": {
+                a["agent_id"]: {
+                    "status": MonitorAgent._map_heartbeat_status(a["status"]),
+                }
+                for a in health_snapshot
+            },
+            "redis_status": "ok",
+            "outbox_pending_count": None,
+            "last_successful_run_at": now.isoformat(),
+            "degraded_reasons": [],
+        }
         schema_loader.validate("agent_health_report", payload, schema_version=1)
 
     @pytest.mark.asyncio
