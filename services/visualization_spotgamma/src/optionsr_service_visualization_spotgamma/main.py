@@ -83,7 +83,7 @@ async def list_panels() -> dict[str, Any]:
                 continue
             catalog.append(
                 {
-                    "panel": (router.tags or ["?"])[0].upper(),
+                    "panel": str((router.tags or ["?"])[0]).upper(),
                     "path": path,
                     "name": getattr(route, "name", ""),
                 }

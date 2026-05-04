@@ -11,7 +11,7 @@ def get_uw_client(request: Request) -> UnusualWhalesClient:
 
     Tests override this with ``app.dependency_overrides[get_uw_client]``.
     """
-    client = getattr(request.app.state, "uw_client", None)
+    client: UnusualWhalesClient | None = getattr(request.app.state, "uw_client", None)
     if client is None:  # pragma: no cover - guarded by lifespan
         raise RuntimeError("UW client is not attached to the application state.")
     return client
