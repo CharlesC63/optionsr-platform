@@ -434,7 +434,10 @@ class TestReconciliationAsyncAndBrokerError:
     async def test_broker_exception_returns_error_status(self) -> None:
         """When BrokerSnapshot.get_position_value raises, run() returns
         ReconciliationResult with status='error' (not propagate)."""
-        from factories import make_position_delta
+        try:
+            from agents.monitor.tests.factories import make_position_delta
+        except ImportError:
+            from factories import make_position_delta  # type: ignore[no-redef]
 
         engine = ReconciliationEngine()
         engine.ingest_position_delta(
@@ -453,7 +456,10 @@ class TestReconciliationAsyncAndBrokerError:
 
     async def test_broker_error_result_has_zero_counts(self) -> None:
         """On broker error the position counts must be zeroed (safe defaults)."""
-        from factories import make_position_delta
+        try:
+            from agents.monitor.tests.factories import make_position_delta
+        except ImportError:
+            from factories import make_position_delta  # type: ignore[no-redef]
 
         engine = ReconciliationEngine()
         engine.ingest_position_delta(

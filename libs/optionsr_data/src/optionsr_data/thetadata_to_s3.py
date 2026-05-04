@@ -193,9 +193,7 @@ class _ThetaHTTP:
                 request=response.request,
                 response=response,
             )
-        raise RuntimeError(
-            f"ThetaData GET {path} exceeded {MAX_RETRIES} retries"
-        ) from last_exc
+        raise RuntimeError(f"ThetaData GET {path} exceeded {MAX_RETRIES} retries") from last_exc
 
 
 # ---------------------------------------------------------------------------
@@ -233,9 +231,7 @@ def _manifest_key(symbol: str, dataset: str, year: int, month: int) -> str:
     return f"{symbol}|{dataset}|{year:04d}|{month:02d}"
 
 
-def _write_manifest(
-    s3: Any, bucket: str, entries: dict[str, ManifestEntry]
-) -> None:
+def _write_manifest(s3: Any, bucket: str, entries: dict[str, ManifestEntry]) -> None:
     """Atomically replace the manifest at ``MANIFEST_KEY``.
 
     Strategy: write to ``manifest.json.staging``, copy to canonical key,
@@ -315,9 +311,7 @@ def _parse_date(value: str | datetime.date) -> datetime.date:
     return datetime.date.fromisoformat(value)
 
 
-def _enumerate_months(
-    start: datetime.date, end: datetime.date
-) -> list[tuple[int, int]]:
+def _enumerate_months(start: datetime.date, end: datetime.date) -> list[tuple[int, int]]:
     """Inclusive list of ``(year, month)`` tuples covering ``start..end``."""
 
     if end < start:
@@ -375,9 +369,7 @@ def _bars_rows_to_df(symbol: str, rows: Iterable[dict[str, Any]]) -> pd.DataFram
     return df
 
 
-def _chains_rows_to_df(
-    symbol: str, rows: Iterable[dict[str, Any]]
-) -> pd.DataFrame:
+def _chains_rows_to_df(symbol: str, rows: Iterable[dict[str, Any]]) -> pd.DataFrame:
     records: list[dict[str, Any]] = []
     for r in rows:
         records.append(
@@ -408,9 +400,7 @@ def _chains_rows_to_df(
     return df
 
 
-def _greeks_rows_to_df(
-    symbol: str, rows: Iterable[dict[str, Any]]
-) -> pd.DataFrame:
+def _greeks_rows_to_df(symbol: str, rows: Iterable[dict[str, Any]]) -> pd.DataFrame:
     records: list[dict[str, Any]] = []
     for r in rows:
         records.append(
@@ -502,9 +492,7 @@ class ThetaDataS3Bulk:
         start: str | datetime.date,
         end: str | datetime.date,
     ) -> PullStats:
-        return asyncio.run(
-            self._run([symbol], start, end, ("options_chains",))
-        )
+        return asyncio.run(self._run([symbol], start, end, ("options_chains",)))
 
     def pull_eod_greeks(
         self,
@@ -570,9 +558,7 @@ class ThetaDataS3Bulk:
         assert self._manifest is not None
         if manifest_key in self._manifest:
             stats.partitions_skipped += 1
-            logger.info(
-                "partition.skip", extra={"partition": partition.s3_key()}
-            )
+            logger.info("partition.skip", extra={"partition": partition.s3_key()})
             return
 
         partition_start, partition_end = partition.date_range()
@@ -630,14 +616,10 @@ class ThetaDataS3Bulk:
             rows = await http.get("/stock/history/eod", params)
             return _bars_rows_to_df(partition.symbol, rows)
         if partition.dataset == "options_chains":
-            rows = await http.get(
-                "/option/history/eod", {**params, "expiration": "*"}
-            )
+            rows = await http.get("/option/history/eod", {**params, "expiration": "*"})
             return _chains_rows_to_df(partition.symbol, rows)
         if partition.dataset == "eod_greeks":
-            rows = await http.get(
-                "/option/history/greeks/eod", {**params, "expiration": "*"}
-            )
+            rows = await http.get("/option/history/greeks/eod", {**params, "expiration": "*"})
             return _greeks_rows_to_df(partition.symbol, rows)
         raise ValueError(f"unknown dataset {partition.dataset!r}")
 

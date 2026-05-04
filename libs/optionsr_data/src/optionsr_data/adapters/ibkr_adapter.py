@@ -182,9 +182,7 @@ class IBKRAdapter:
                 client_id=cfg.client_id,
                 error=str(exc),
             )
-            raise ConnectionError(
-                f"failed to connect to IBKR at {cfg.host}:{cfg.port}"
-            ) from exc
+            raise ConnectionError(f"failed to connect to IBKR at {cfg.host}:{cfg.port}") from exc
         self._log.info("ibkr_connected", **cfg.describe())
 
     def _start_background_tasks(self) -> None:
@@ -253,9 +251,7 @@ class IBKRAdapter:
             backoff = min(cfg.reconnect_base_s * (2**attempt), cfg.reconnect_cap_s)
             self._reconnect_state.attempts = attempt + 1
             self._reconnect_state.backoffs.append(backoff)
-            self._log.warning(
-                "ibkr_reconnect_attempt", attempt=attempt + 1, backoff_s=backoff
-            )
+            self._log.warning("ibkr_reconnect_attempt", attempt=attempt + 1, backoff_s=backoff)
             try:
                 await asyncio.sleep(backoff)
             except asyncio.CancelledError:
@@ -264,9 +260,7 @@ class IBKRAdapter:
                 await self._do_connect()
                 return
             except ConnectionError as exc:
-                self._log.warning(
-                    "ibkr_reconnect_failed", attempt=attempt + 1, error=str(exc)
-                )
+                self._log.warning("ibkr_reconnect_failed", attempt=attempt + 1, error=str(exc))
 
     async def get_account_summary(self, account: str | None = None) -> pd.DataFrame:
         self._require_connected()
@@ -281,9 +275,7 @@ class IBKRAdapter:
             }
             for r in (rows or [])
         ]
-        return pd.DataFrame.from_records(
-            records, columns=["account", "tag", "value", "currency"]
-        )
+        return pd.DataFrame.from_records(records, columns=["account", "tag", "value", "currency"])
 
     async def get_positions(self) -> pd.DataFrame:
         self._require_connected()
@@ -305,8 +297,13 @@ class IBKRAdapter:
         return pd.DataFrame.from_records(
             records,
             columns=[
-                "account", "symbol", "sec_type", "position",
-                "avg_cost", "currency", "con_id",
+                "account",
+                "symbol",
+                "sec_type",
+                "position",
+                "avg_cost",
+                "currency",
+                "con_id",
             ],
         )
 
@@ -333,8 +330,14 @@ class IBKRAdapter:
         return pd.DataFrame.from_records(
             records,
             columns=[
-                "order_id", "perm_id", "symbol", "action",
-                "total_quantity", "order_type", "status", "account",
+                "order_id",
+                "perm_id",
+                "symbol",
+                "action",
+                "total_quantity",
+                "order_type",
+                "status",
+                "account",
             ],
         )
 
@@ -397,8 +400,7 @@ class IBKRAdapter:
     async def flatten_all_positions(self) -> int:
         self._refuse_order_in_paper("flatten_all_positions")
         raise NotImplementedError(
-            "IBKRAdapter.flatten_all_positions is not implemented here; "
-            "use execution.ibkr_broker"
+            "IBKRAdapter.flatten_all_positions is not implemented here; use execution.ibkr_broker"
         )
 
     def _require_connected(self) -> None:

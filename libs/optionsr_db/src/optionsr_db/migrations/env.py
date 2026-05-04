@@ -35,8 +35,10 @@ if env_url and (force or not ini_url or ini_url.startswith("driver://")):
     config.set_main_option("sqlalchemy.url", env_url)
 
 # Interpret the config file for Python logging.
+# disable_existing_loggers=False keeps pytest's caplog and other pre-existing
+# log handlers intact across alembic.command.upgrade() calls in the test suite.
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # add your model's MetaData object here for 'autogenerate' support
 # from optionsr_db.models import Base

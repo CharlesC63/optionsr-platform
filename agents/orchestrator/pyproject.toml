@@ -28,6 +28,7 @@ dev = [
     "freezegun>=1.5",
     "faker>=25.0",
     "aiosqlite>=0.20",
+    "hypothesis>=6.100",
 ]
 
 [build-system]

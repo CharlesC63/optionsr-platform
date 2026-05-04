@@ -5,12 +5,13 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
-from factories import make_fill_report, make_position_delta
 from monitor.reconciliation import (
     BrokerSnapshot,
     PositionRecord,
     ReconciliationEngine,
 )
+
+from agents.monitor.tests.factories import make_fill_report, make_position_delta
 
 pytestmark = pytest.mark.asyncio
 

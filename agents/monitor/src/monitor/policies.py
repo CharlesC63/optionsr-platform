@@ -156,3 +156,43 @@ class MonitorSettings(BaseSettings):
         default=False,
         description="Fire PagerDuty alert on stale agent (enable in prod)",
     )
+    cemetery_moratorium_days: int = Field(
+        default=252,
+        ge=1,
+        description="Trading-day moratorium on signal redeployment after cemetery retirement",
+    )
+    decay_per_sleeve_overrides: dict[str, dict[str, float]] = Field(
+        default_factory=dict,
+        description=(
+            "Per-sleeve overrides for decay detector thresholds. "
+            "Keyed by sleeve_id. Values are dicts with any of: "
+            "cusum_h, cusum_k, ph_threshold, ph_delta, sprt_alpha, sprt_beta."
+        ),
+    )
+
+
+def resolve_decay_thresholds(settings: MonitorSettings, sleeve_id: str | None) -> dict[str, float]:
+    """Resolve effective decay-detector thresholds for a sleeve.
+
+    Falls back to the global MonitorSettings defaults when the sleeve has
+    no overrides registered.
+
+    Args:
+        settings: MonitorSettings instance.
+        sleeve_id: Sleeve identifier (None falls through to defaults).
+
+    Returns:
+        Dict with keys cusum_h, cusum_k, ph_threshold, ph_delta,
+        sprt_alpha, sprt_beta.
+    """
+    overrides: dict[str, float] = {}
+    if sleeve_id is not None:
+        overrides = settings.decay_per_sleeve_overrides.get(sleeve_id, {})
+    return {
+        "cusum_h": float(overrides.get("cusum_h", settings.cusum_threshold_h)),
+        "cusum_k": float(overrides.get("cusum_k", settings.cusum_threshold_k)),
+        "ph_threshold": float(overrides.get("ph_threshold", settings.page_hinkley_threshold)),
+        "ph_delta": float(overrides.get("ph_delta", settings.page_hinkley_delta)),
+        "sprt_alpha": float(overrides.get("sprt_alpha", settings.sprt_alpha)),
+        "sprt_beta": float(overrides.get("sprt_beta", settings.sprt_beta)),
+    }

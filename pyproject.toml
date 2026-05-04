@@ -85,7 +85,7 @@ disallow_untyped_defs = true
 exclude = ["build/", ".venv/", "tests/"]
 
 [[tool.mypy.overrides]]
-module = ["pandas.*", "numpy.*", "ib_async.*", "structlog.*", "opentelemetry.*", "pyarrow.*", "optionsr_core.*", "optionsr_backtest.*", "jsonschema.*", "scipy.*", "boto3.*", "botocore.*", "modal.*", "yaml.*"]
+module = ["pandas.*", "numpy.*", "ib_async.*", "structlog.*", "opentelemetry.*", "pyarrow.*", "optionsr_core.*", "optionsr_backtest.*", "jsonschema.*", "scipy.*", "boto3.*", "botocore.*", "modal.*", "yaml.*", "hmmlearn.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
@@ -106,15 +106,23 @@ minversion = "8.0"
 addopts = "-ra -q --strict-markers --cov-report=term-missing --import-mode=importlib"
 testpaths = ["tests", "libs", "agents", "services"]
 asyncio_mode = "auto"
+consider_namespace_packages = true
 markers = [
     "live_ibkr: requires a live IBKR Trader Workstation paper session (env IBKR_LIVE_TEST=1)",
     "live_ibkr_e2e: full Sleeve A end-to-end paper trade against IBKR (env IBKR_LIVE_TEST=1)",
+    "live: requires live external services (ThetaData Terminal on :25503, MASSIVE_API_KEY in env)",
 ]
 
 [tool.coverage.run]
 branch = true
 source = ["libs", "agents", "services"]
-omit = ["*/tests/*", "*/__init__.py"]
+omit = [
+    "*/tests/*",
+    "*/__init__.py",
+    # Deploy-time uvicorn entry points — exercised only in production by
+    # `python -m <agent>`, not by unit tests.
+    "*/__main__.py",
+]
 
 [tool.coverage.report]
 fail_under = 80

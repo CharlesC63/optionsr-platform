@@ -55,15 +55,24 @@ from execution.order_book import OrderBook, OrderStatus
 from execution.policies import ExecutionSettings
 from execution.reconciliation_outbound import OutboundReconciler
 from execution.slippage import compute_slippage
-from factories import (
-    make_execution_context_update,
-    make_legs,
-    make_order_request,
-    make_trade_approval,
-)
 from optionsr_agent.config import AgentConfig
 from optionsr_agent.redis_client import RedisClient
 from optionsr_agent.schema_loader import SchemaLoader
+
+try:
+    from agents.execution.tests.factories import (
+        make_execution_context_update,
+        make_legs,
+        make_order_request,
+        make_trade_approval,
+    )
+except ImportError:
+    from factories import (  # type: ignore[no-redef]
+        make_execution_context_update,
+        make_legs,
+        make_order_request,
+        make_trade_approval,
+    )
 
 UTC = datetime.UTC
 
@@ -505,7 +514,10 @@ class TestCircuitBreakerMidFlight:
         assert order is not None and order.status is OrderStatus.SUBMITTED
 
         # Trip a blocking breaker BEFORE the TIMEOUT is dispatched
-        from factories import make_circuit_breaker_set
+        try:
+            from agents.execution.tests.factories import make_circuit_breaker_set
+        except ImportError:
+            from factories import make_circuit_breaker_set
 
         await agent._on_circuit_breaker(
             make_circuit_breaker_set(scope="global", status="open", action="halt")

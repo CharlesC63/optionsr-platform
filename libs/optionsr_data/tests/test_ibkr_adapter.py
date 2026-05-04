@@ -142,15 +142,19 @@ def _make_adapter(
 ) -> tuple[IBKRAdapter, _FakeIB]:
     fake = ib if ib is not None else _FakeIB()
     module = _make_module(fake)
-    cfg = config if config is not None else IBKRConnectionConfig(
-        host="127.0.0.1",
-        port=4002,
-        client_id=1,
-        heartbeat_s=0.05,
-        reconnect_base_s=0.001,
-        reconnect_cap_s=0.01,
-        reconnect_max_attempts=5,
-        timeout_s=1.0,
+    cfg = (
+        config
+        if config is not None
+        else IBKRConnectionConfig(
+            host="127.0.0.1",
+            port=4002,
+            client_id=1,
+            heartbeat_s=0.05,
+            reconnect_base_s=0.001,
+            reconnect_cap_s=0.01,
+            reconnect_max_attempts=5,
+            timeout_s=1.0,
+        )
     )
     adapter = IBKRAdapter(cfg, ib_module=module)
     return adapter, fake
@@ -227,8 +231,15 @@ def test_config_from_env_paper_off_explicitly() -> None:
 @pytest.mark.parametrize(
     "raw,expected",
     [
-        ("true", True), ("True", True), ("1", True), ("yes", True), ("on", True),
-        ("false", False), ("0", False), ("no", False), ("", False),
+        ("true", True),
+        ("True", True),
+        ("1", True),
+        ("yes", True),
+        ("on", True),
+        ("false", False),
+        ("0", False),
+        ("no", False),
+        ("", False),
     ],
 )
 def test_coerce_bool(raw: str, expected: bool) -> None:
@@ -251,9 +262,7 @@ def test_adapter_default_construction_uses_paper_port() -> None:
 
 def test_adapter_construction_with_explicit_kwargs() -> None:
     fake = _FakeIB()
-    adapter = IBKRAdapter(
-        host="10.1.2.3", port=7497, client_id=5, ib_module=_make_module(fake)
-    )
+    adapter = IBKRAdapter(host="10.1.2.3", port=7497, client_id=5, ib_module=_make_module(fake))
     assert adapter.config.host == "10.1.2.3"
     assert adapter.config.port == 7497
     assert adapter.config.client_id == 5
@@ -498,8 +507,13 @@ async def test_get_positions_returns_dataframe() -> None:
     try:
         df = await adapter.get_positions()
         assert set(df.columns) == {
-            "account", "symbol", "sec_type", "position",
-            "avg_cost", "currency", "con_id",
+            "account",
+            "symbol",
+            "sec_type",
+            "position",
+            "avg_cost",
+            "currency",
+            "con_id",
         }
         assert len(df) == 2
         assert df.iloc[0]["symbol"] == "SPY"
@@ -522,8 +536,12 @@ async def test_get_open_orders_returns_dataframe() -> None:
     fake.open_order_rows = [
         _FakeTrade(
             order=_FakeOrder(
-                orderId=11, permId=99001, action="BUY",
-                totalQuantity=100, orderType="LMT", account="DU1",
+                orderId=11,
+                permId=99001,
+                action="BUY",
+                totalQuantity=100,
+                orderType="LMT",
+                account="DU1",
             ),
             contract=_FakeContract(symbol="SPY"),
             orderStatus=_FakeOrderStatus(status="Submitted"),
@@ -643,9 +661,7 @@ async def test_flatten_all_positions_raises_not_implemented() -> None:
 def test_get_bars_raises_not_implemented() -> None:
     adapter, _ = _make_adapter()
     with pytest.raises(NotImplementedError):
-        adapter.get_bars(
-            "SPY", pd.Timestamp("2024-01-01"), pd.Timestamp("2024-01-02"), "1 day"
-        )
+        adapter.get_bars("SPY", pd.Timestamp("2024-01-01"), pd.Timestamp("2024-01-02"), "1 day")
 
 
 def test_get_chain_raises_not_implemented() -> None:

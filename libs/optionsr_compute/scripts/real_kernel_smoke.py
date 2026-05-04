@@ -82,9 +82,7 @@ def _synth_bars(symbol: str, year: int, month: int, seed: int) -> pd.DataFrame:
     )
 
 
-def _synth_chains(
-    symbol: str, year: int, month: int, seed: int
-) -> pd.DataFrame:
+def _synth_chains(symbol: str, year: int, month: int, seed: int) -> pd.DataFrame:
     """Tiny EOD chain snapshot — one expiry per asof_date."""
 
     rng = np.random.default_rng(seed + 1000)
@@ -133,9 +131,7 @@ def _seed_bucket(s3: Any) -> dict[str, Any]:
     for symbol_idx, symbol in enumerate(["SPY", "QQQ"]):
         for month in (1, 2, 3):
             bars = _synth_bars(symbol, 2024, month, seed=symbol_idx * 100 + month)
-            chains = _synth_chains(
-                symbol, 2024, month, seed=symbol_idx * 100 + month
-            )
+            chains = _synth_chains(symbol, 2024, month, seed=symbol_idx * 100 + month)
 
             for dataset, df in (("bars", bars), ("options_chains", chains)):
                 body = _df_to_parquet(df)
@@ -160,9 +156,7 @@ def _seed_bucket(s3: Any) -> dict[str, Any]:
                         "row_count": len(df),
                         "sha256": sha,
                         "s3_key": key,
-                        "written_at": datetime.datetime.now(
-                            tz=datetime.UTC
-                        ).isoformat(),
+                        "written_at": datetime.datetime.now(tz=datetime.UTC).isoformat(),
                         "kernel_version": "1.0.0-real",
                     }
                 )
@@ -188,9 +182,7 @@ def _seed_bucket(s3: Any) -> dict[str, Any]:
     return summary
 
 
-def _run_sweep(
-    s3: Any, fixture_local_root: Path
-) -> tuple[pd.DataFrame, list[dict[str, Any]]]:
+def _run_sweep(s3: Any, fixture_local_root: Path) -> tuple[pd.DataFrame, list[dict[str, Any]]]:
     """Run a 10-job Sleeve A2 sweep against the fixture cache."""
 
     # Build a reader rooted at the fixtures prefix.
@@ -236,9 +228,7 @@ def _run_sweep(
     mr._build_reader = lambda: _FixtureReader()
     try:
         # 10-job sweep: 2 symbols x 5 param sets x 1 fold.
-        param_grid: list[dict[str, Any]] = [
-            {"ema_short": s} for s in (5, 8, 13, 21, 34)
-        ]
+        param_grid: list[dict[str, Any]] = [{"ema_short": s} for s in (5, 8, 13, 21, 34)]
         wall_start = time.time()
         df = mr.run_local_sweep(
             sleeve="a2",
@@ -253,17 +243,13 @@ def _run_sweep(
 
     samples = df.head(3).to_dict(orient="records")
     return df, [
-        {
-            **{k: (v if not isinstance(v, float) else round(v, 6)) for k, v in r.items()}
-        }
+        {**{k: (v if not isinstance(v, float) else round(v, 6)) for k, v in r.items()}}
         for r in samples
     ] + [{"_wall_seconds": round(wall_seconds, 3)}]
 
 
 def main() -> dict[str, Any]:
-    s3 = boto3.Session(profile_name=os.environ.get("AWS_PROFILE", "optionsr")).client(
-        "s3"
-    )
+    s3 = boto3.Session(profile_name=os.environ.get("AWS_PROFILE", "optionsr")).client("s3")
     summary = _seed_bucket(s3)
 
     fixture_local_root = Path(

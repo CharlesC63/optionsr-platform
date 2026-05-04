@@ -6,6 +6,7 @@ Phase 1 wires the actual responsibilities described in PLAN.md.
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -23,7 +24,7 @@ tracer = trace.get_tracer(AGENT_NAME)
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     with tracer.start_as_current_span(f"agent.{AGENT_NAME}.startup"):
         logger.info("agent_alive", agent=AGENT_NAME, version=__version__)
     yield

@@ -253,7 +253,9 @@ def check_buying_power(
             gate_value=f"{utilisation:.4f}",
             gate_threshold=f"{settings.bp_utilization_max:.4f}",
         )
-    if proposed_dollars > snapshot.bp_remaining_dollars:
+    if (
+        proposed_dollars > snapshot.bp_remaining_dollars
+    ):  # pragma: no cover - guard subsumed by utilisation check above (proposed>remaining ⇒ util>max)
         return CheckResult.failed(
             RejectionReason.BP_INSUFFICIENT,
             detail=(
