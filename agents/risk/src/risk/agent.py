@@ -154,7 +154,7 @@ class RiskAgent(BaseAgent):
         """Open Postgres pool + outbox client."""
         if self._pg_pool_override is not None:
             self._pg_pool = self._pg_pool_override
-        else:
+        else:  # pragma: no cover - real asyncpg pool only opened in deployed agents
             self._pg_pool = await asyncpg.create_pool(  # type: ignore[no-untyped-call,unused-ignore]
                 self.config.postgres_url,
                 min_size=self.config.pg_pool_min_size,
@@ -260,7 +260,7 @@ class RiskAgent(BaseAgent):
                     asyncio.gather(*tasks, return_exceptions=True),
                     timeout=5.0,
                 )
-            except TimeoutError:
+            except TimeoutError:  # pragma: no cover - shutdown timeout race
                 logger.warning("risk_agent_shutdown_timeout")
             await self._shutdown()
 

@@ -39,6 +39,7 @@ import os
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import structlog
 
@@ -235,7 +236,7 @@ class Gate:
             )
 
 
-def _parse_status(entry: dict) -> IndicatorParityStatus:
+def _parse_status(entry: dict[str, Any]) -> IndicatorParityStatus:
     return IndicatorParityStatus(
         indicator=entry["indicator"],
         passed=bool(entry.get("passed", False)),

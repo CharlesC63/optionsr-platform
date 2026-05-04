@@ -59,9 +59,7 @@ class CacheManifestEntry:
 # ---------------------------------------------------------------------------
 
 
-def _enumerate_months(
-    start: datetime.date, end: datetime.date
-) -> list[tuple[int, int]]:
+def _enumerate_months(start: datetime.date, end: datetime.date) -> list[tuple[int, int]]:
     out: list[tuple[int, int]] = []
     if end < start:
         return out
@@ -76,8 +74,7 @@ def _enumerate_months(
 
 def _partition_s3_key(symbol: str, dataset: str, year: int, month: int) -> str:
     return (
-        f"{CACHE_PREFIX}/{dataset}/symbol={symbol}/"
-        f"year={year:04d}/month={month:02d}/data.parquet"
+        f"{CACHE_PREFIX}/{dataset}/symbol={symbol}/year={year:04d}/month={month:02d}/data.parquet"
     )
 
 
@@ -141,16 +138,12 @@ class ThetaCacheReader:
     ) -> pd.DataFrame:
         return self._load_range(symbol, "bars", start, end, date_col="date")
 
-    def load_chains(
-        self, symbol: str, asof_date: str | datetime.date
-    ) -> pd.DataFrame:
+    def load_chains(self, symbol: str, asof_date: str | datetime.date) -> pd.DataFrame:
         d = _coerce_date(asof_date)
         df = self._load_range(symbol, "options_chains", d, d, date_col="asof_date")
         return df
 
-    def load_eod_greeks(
-        self, symbol: str, asof_date: str | datetime.date
-    ) -> pd.DataFrame:
+    def load_eod_greeks(self, symbol: str, asof_date: str | datetime.date) -> pd.DataFrame:
         d = _coerce_date(asof_date)
         return self._load_range(symbol, "eod_greeks", d, d, date_col="asof_date")
 
@@ -238,9 +231,7 @@ class ThetaCacheReader:
             return None
         return pd.read_parquet(io.BytesIO(body), engine="pyarrow")
 
-    def _read_local_or_fetch(
-        self, local_path: str, entry: CacheManifestEntry
-    ) -> bytes | None:
+    def _read_local_or_fetch(self, local_path: str, entry: CacheManifestEntry) -> bytes | None:
         if os.path.exists(local_path):
             with open(local_path, "rb") as f:
                 body = f.read()

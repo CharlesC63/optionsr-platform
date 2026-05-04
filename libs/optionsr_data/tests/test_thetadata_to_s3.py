@@ -124,9 +124,7 @@ def _fake_greeks_payload(symbol: str, asof: int, exp: int) -> dict[str, Any]:
 class TestPartitionKey:
     def test_s3_key_layout(self) -> None:
         p = t2s.PartitionKey("SPY", "bars", 2024, 3)
-        assert p.s3_key() == (
-            "thetadata-cache/v1/bars/symbol=SPY/year=2024/month=03/data.parquet"
-        )
+        assert p.s3_key() == ("thetadata-cache/v1/bars/symbol=SPY/year=2024/month=03/data.parquet")
         assert p.in_progress_key() == p.s3_key() + ".in-progress"
 
     def test_date_range(self) -> None:
@@ -136,15 +134,11 @@ class TestPartitionKey:
         assert end == datetime.date(2024, 2, 29)  # leap year
 
     def test_enumerate_months_inclusive(self) -> None:
-        out = t2s._enumerate_months(
-            datetime.date(2023, 11, 15), datetime.date(2024, 2, 1)
-        )
+        out = t2s._enumerate_months(datetime.date(2023, 11, 15), datetime.date(2024, 2, 1))
         assert out == [(2023, 11), (2023, 12), (2024, 1), (2024, 2)]
 
     def test_enumerate_months_empty_when_reversed(self) -> None:
-        out = t2s._enumerate_months(
-            datetime.date(2024, 2, 1), datetime.date(2024, 1, 1)
-        )
+        out = t2s._enumerate_months(datetime.date(2024, 2, 1), datetime.date(2024, 1, 1))
         assert out == []
 
     def test_yyyymmdd_helpers_round_trip(self) -> None:
@@ -363,9 +357,7 @@ class TestThetaHTTP:
         assert rows == [{"x": 1}]
         assert sleeps and sleeps[0] == pytest.approx(0.1)
 
-    async def test_503_retries_then_succeeds(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    async def test_503_retries_then_succeeds(self, monkeypatch: pytest.MonkeyPatch) -> None:
         async def _no_sleep(_: float) -> None:
             return None
 
@@ -386,9 +378,7 @@ class TestThetaHTTP:
         with pytest.raises(httpx.HTTPStatusError):
             await http.get("/path", {})
 
-    async def test_retries_exhaust_raises(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    async def test_retries_exhaust_raises(self, monkeypatch: pytest.MonkeyPatch) -> None:
         async def _no_sleep(_: float) -> None:
             return None
 
@@ -400,9 +390,7 @@ class TestThetaHTTP:
         with pytest.raises(RuntimeError, match="exceeded"):
             await http.get("/path", {})
 
-    async def test_connection_error_retries(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
+    async def test_connection_error_retries(self, monkeypatch: pytest.MonkeyPatch) -> None:
         async def _no_sleep(_: float) -> None:
             return None
 
@@ -430,9 +418,7 @@ class _ScriptedHTTP:
         self._mapping = mapping
         self.call_count = 0
 
-    async def get(
-        self, url: str, params: dict[str, Any]
-    ) -> _StubResponse:
+    async def get(self, url: str, params: dict[str, Any]) -> _StubResponse:
         self.call_count += 1
         for path, payload in self._mapping.items():
             if url.endswith(path):
@@ -445,9 +431,7 @@ def driver_http_mapping() -> dict[str, dict[str, Any]]:
     return {
         "/stock/history/eod": _fake_bars_payload("SPY", [20240102, 20240103]),
         "/option/history/eod": _fake_chains_payload("SPY", 20240102, 20240202),
-        "/option/history/greeks/eod": _fake_greeks_payload(
-            "SPY", 20240102, 20240202
-        ),
+        "/option/history/greeks/eod": _fake_greeks_payload("SPY", 20240102, 20240202),
     }
 
 
@@ -477,9 +461,7 @@ def test_pull_universe_writes_partition_and_manifest(
 
     # Manifest exists with 3 entries.
     manifest = json.loads(
-        s3.get_object(Bucket="optionsr-research-artifacts", Key=t2s.MANIFEST_KEY)[
-            "Body"
-        ].read()
+        s3.get_object(Bucket="optionsr-research-artifacts", Key=t2s.MANIFEST_KEY)["Body"].read()
     )
     assert manifest["schema_version"] == "v1"
     assert len(manifest["entries"]) == 3
@@ -519,9 +501,7 @@ def test_resume_skips_existing_partition(
         concurrency=2,
         aws_profile=None,
     )
-    stats = bulk2.pull_universe(
-        ["SPY"], "2024-01-01", "2024-01-31", ("bars",)
-    )
+    stats = bulk2.pull_universe(["SPY"], "2024-01-01", "2024-01-31", ("bars",))
     assert stats.partitions_written == 0
     assert stats.partitions_skipped == 1
     assert http.call_count == first_calls

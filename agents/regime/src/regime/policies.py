@@ -53,6 +53,14 @@ class TransitionKind(str, Enum):
     lateral = "lateral"
 
 
+class ClassifierKind(str, Enum):
+    """Which classifier backend the agent should use."""
+
+    rules = "rules"
+    hmm = "hmm"
+    ensemble = "ensemble"
+
+
 # Severity ordering. Higher = more risk-off. Used by the transition
 # classifier to label escalation vs. de-escalation flips.
 LABEL_SEVERITY: dict[str, int] = {
@@ -167,3 +175,6 @@ class RegimeSettings(BaseSettings):
     # Operational --------------------------------------------------
     consume_batch_size: int = Field(default=50, ge=1, le=1000)
     snapshot_dedup_window_s: int = Field(default=30, ge=1, le=3600)
+
+    # Classifier backend ------------------------------------------
+    classifier: ClassifierKind = Field(default=ClassifierKind.rules)

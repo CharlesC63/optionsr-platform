@@ -65,9 +65,9 @@ class TestSecretsPatterns:
 
     def test_OptionsUltra_pem_literal(self):
         """Explicit literal entry for the IB gateway cert."""
-        assert _is_ignored(
-            "OptionsUltra.pem"
-        ), f"OptionsUltra.pem not ignored — {_ignored_by('OptionsUltra.pem')!r}"
+        assert _is_ignored("OptionsUltra.pem"), (
+            f"OptionsUltra.pem not ignored — {_ignored_by('OptionsUltra.pem')!r}"
+        )
 
     def test_key_extension(self):
         assert _is_ignored("private.key"), f"*.key not ignored — {_ignored_by('private.key')!r}"
@@ -82,51 +82,51 @@ class TestSecretsPatterns:
         assert _is_ignored("cert.pfx"), f"*.pfx not ignored — {_ignored_by('cert.pfx')!r}"
 
     def test_secrets_yaml(self):
-        assert _is_ignored(
-            "secrets.yaml"
-        ), f"secrets.yaml not ignored — {_ignored_by('secrets.yaml')!r}"
+        assert _is_ignored("secrets.yaml"), (
+            f"secrets.yaml not ignored — {_ignored_by('secrets.yaml')!r}"
+        )
 
     def test_secrets_yml(self):
-        assert _is_ignored(
-            "secrets.yml"
-        ), f"secrets.yml not ignored — {_ignored_by('secrets.yml')!r}"
+        assert _is_ignored("secrets.yml"), (
+            f"secrets.yml not ignored — {_ignored_by('secrets.yml')!r}"
+        )
 
     def test_secrets_json(self):
-        assert _is_ignored(
-            "secrets.json"
-        ), f"secrets.json not ignored — {_ignored_by('secrets.json')!r}"
+        assert _is_ignored("secrets.json"), (
+            f"secrets.json not ignored — {_ignored_by('secrets.json')!r}"
+        )
 
     def test_envrc_local(self):
-        assert _is_ignored(
-            ".envrc.local"
-        ), f".envrc.local not ignored — {_ignored_by('.envrc.local')!r}"
+        assert _is_ignored(".envrc.local"), (
+            f".envrc.local not ignored — {_ignored_by('.envrc.local')!r}"
+        )
 
     def test_credentials_json(self):
-        assert _is_ignored(
-            "credentials.json"
-        ), f"credentials.json not ignored — {_ignored_by('credentials.json')!r}"
+        assert _is_ignored("credentials.json"), (
+            f"credentials.json not ignored — {_ignored_by('credentials.json')!r}"
+        )
 
     def test_aws_credentials_literal(self):
-        assert _is_ignored(
-            "aws-credentials"
-        ), f"aws-credentials not ignored — {_ignored_by('aws-credentials')!r}"
+        assert _is_ignored("aws-credentials"), (
+            f"aws-credentials not ignored — {_ignored_by('aws-credentials')!r}"
+        )
 
     def test_aws_directory(self):
         """The .aws/ directory glob must cover files inside it."""
-        assert _is_ignored(
-            ".aws/credentials"
-        ), f".aws/credentials not ignored — {_ignored_by('.aws/credentials')!r}"
+        assert _is_ignored(".aws/credentials"), (
+            f".aws/credentials not ignored — {_ignored_by('.aws/credentials')!r}"
+        )
 
     def test_pem_in_subdirectory(self):
         """Glob must match *.pem in subdirectories too."""
-        assert _is_ignored(
-            "infra/certs/server.pem"
-        ), f"*.pem in subdir not ignored — {_ignored_by('infra/certs/server.pem')!r}"
+        assert _is_ignored("infra/certs/server.pem"), (
+            f"*.pem in subdir not ignored — {_ignored_by('infra/certs/server.pem')!r}"
+        )
 
     def test_key_in_subdirectory(self):
-        assert _is_ignored(
-            "configs/tls/ca.key"
-        ), f"*.key in subdir not ignored — {_ignored_by('configs/tls/ca.key')!r}"
+        assert _is_ignored("configs/tls/ca.key"), (
+            f"*.key in subdir not ignored — {_ignored_by('configs/tls/ca.key')!r}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -138,52 +138,52 @@ class TestTerraformPatterns:
     """Verify Terraform state files and lock files are ignored."""
 
     def test_tfstate(self):
-        assert _is_ignored(
-            "terraform.tfstate"
-        ), f"*.tfstate not ignored — {_ignored_by('terraform.tfstate')!r}"
+        assert _is_ignored("terraform.tfstate"), (
+            f"*.tfstate not ignored — {_ignored_by('terraform.tfstate')!r}"
+        )
 
     def test_tfstate_backup(self):
-        assert _is_ignored(
-            "terraform.tfstate.backup"
-        ), f"*.tfstate.* not ignored — {_ignored_by('terraform.tfstate.backup')!r}"
+        assert _is_ignored("terraform.tfstate.backup"), (
+            f"*.tfstate.* not ignored — {_ignored_by('terraform.tfstate.backup')!r}"
+        )
 
     def test_terraform_dir(self):
-        assert _is_ignored(
-            ".terraform/plugins/something"
-        ), f".terraform/ not ignored — {_ignored_by('.terraform/plugins/something')!r}"
+        assert _is_ignored(".terraform/plugins/something"), (
+            f".terraform/ not ignored — {_ignored_by('.terraform/plugins/something')!r}"
+        )
 
     def test_terraform_lock_hcl(self):
-        assert _is_ignored(
-            ".terraform.lock.hcl"
-        ), f".terraform.lock.hcl not ignored — {_ignored_by('.terraform.lock.hcl')!r}"
+        assert _is_ignored(".terraform.lock.hcl"), (
+            f".terraform.lock.hcl not ignored — {_ignored_by('.terraform.lock.hcl')!r}"
+        )
 
     def test_crash_log(self):
         assert _is_ignored("crash.log"), f"crash.log not ignored — {_ignored_by('crash.log')!r}"
 
     def test_crash_timestamped_log(self):
-        assert _is_ignored(
-            "crash.2024-01-01.log"
-        ), f"crash.*.log not ignored — {_ignored_by('crash.2024-01-01.log')!r}"
+        assert _is_ignored("crash.2024-01-01.log"), (
+            f"crash.*.log not ignored — {_ignored_by('crash.2024-01-01.log')!r}"
+        )
 
     def test_override_tf(self):
-        assert _is_ignored(
-            "override.tf"
-        ), f"override.tf not ignored — {_ignored_by('override.tf')!r}"
+        assert _is_ignored("override.tf"), (
+            f"override.tf not ignored — {_ignored_by('override.tf')!r}"
+        )
 
     def test_suffix_override_tf(self):
-        assert _is_ignored(
-            "prod_override.tf"
-        ), f"*_override.tf not ignored — {_ignored_by('prod_override.tf')!r}"
+        assert _is_ignored("prod_override.tf"), (
+            f"*_override.tf not ignored — {_ignored_by('prod_override.tf')!r}"
+        )
 
     def test_terraformrc(self):
-        assert _is_ignored(
-            ".terraformrc"
-        ), f".terraformrc not ignored — {_ignored_by('.terraformrc')!r}"
+        assert _is_ignored(".terraformrc"), (
+            f".terraformrc not ignored — {_ignored_by('.terraformrc')!r}"
+        )
 
     def test_terraform_rc(self):
-        assert _is_ignored(
-            "terraform.rc"
-        ), f"terraform.rc not ignored — {_ignored_by('terraform.rc')!r}"
+        assert _is_ignored("terraform.rc"), (
+            f"terraform.rc not ignored — {_ignored_by('terraform.rc')!r}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -195,14 +195,14 @@ class TestOptionsRLocalPatterns:
     """Verify local state directories and runtime artifacts are ignored."""
 
     def test_optionsr_local_dir(self):
-        assert _is_ignored(
-            ".optionsr_local/something"
-        ), f".optionsr_local/ not ignored — {_ignored_by('.optionsr_local/something')!r}"
+        assert _is_ignored(".optionsr_local/something"), (
+            f".optionsr_local/ not ignored — {_ignored_by('.optionsr_local/something')!r}"
+        )
 
     def test_test_fixtures_csv(self):
-        assert _is_ignored(
-            "test_fixtures/foo.csv"
-        ), f"test_fixtures/*.csv not ignored — {_ignored_by('test_fixtures/foo.csv')!r}"
+        assert _is_ignored("test_fixtures/foo.csv"), (
+            f"test_fixtures/*.csv not ignored — {_ignored_by('test_fixtures/foo.csv')!r}"
+        )
 
     def test_test_fixtures_gitkeep_not_ignored(self):
         """The ``!test_fixtures/.gitkeep`` negation must keep .gitkeep tracked.
@@ -217,9 +217,9 @@ class TestOptionsRLocalPatterns:
         )
 
     def test_parity_status_json(self):
-        assert _is_ignored(
-            ".parity_status.json"
-        ), f".parity_status.json not ignored — {_ignored_by('.parity_status.json')!r}"
+        assert _is_ignored(".parity_status.json"), (
+            f".parity_status.json not ignored — {_ignored_by('.parity_status.json')!r}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -234,24 +234,24 @@ class TestMacOsEditorPatterns:
         assert _is_ignored(".DS_Store"), f".DS_Store not ignored — {_ignored_by('.DS_Store')!r}"
 
     def test_apple_double(self):
-        assert _is_ignored(
-            ".AppleDouble"
-        ), f".AppleDouble not ignored — {_ignored_by('.AppleDouble')!r}"
+        assert _is_ignored(".AppleDouble"), (
+            f".AppleDouble not ignored — {_ignored_by('.AppleDouble')!r}"
+        )
 
     def test_ls_override(self):
-        assert _is_ignored(
-            ".LSOverride"
-        ), f".LSOverride not ignored — {_ignored_by('.LSOverride')!r}"
+        assert _is_ignored(".LSOverride"), (
+            f".LSOverride not ignored — {_ignored_by('.LSOverride')!r}"
+        )
 
     def test_vscode_dir(self):
-        assert _is_ignored(
-            ".vscode/settings.json"
-        ), f".vscode/ not ignored — {_ignored_by('.vscode/settings.json')!r}"
+        assert _is_ignored(".vscode/settings.json"), (
+            f".vscode/ not ignored — {_ignored_by('.vscode/settings.json')!r}"
+        )
 
     def test_idea_dir(self):
-        assert _is_ignored(
-            ".idea/workspace.xml"
-        ), f".idea/ not ignored — {_ignored_by('.idea/workspace.xml')!r}"
+        assert _is_ignored(".idea/workspace.xml"), (
+            f".idea/ not ignored — {_ignored_by('.idea/workspace.xml')!r}"
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -290,9 +290,9 @@ class TestLibAnchoringFix:
 
     def test_root_lib_dir_still_ignored(self):
         """Root-level lib/ is still ignored (anchored pattern)."""
-        assert _is_ignored(
-            "lib/something"
-        ), f"/lib/ (root) not ignored — {_ignored_by('lib/something')!r}"
+        assert _is_ignored("lib/something"), (
+            f"/lib/ (root) not ignored — {_ignored_by('lib/something')!r}"
+        )
 
     def test_nested_lib_not_over_ignored(self):
         """A nested lib/ path (e.g. some/lib/foo) should NOT be ignored by
