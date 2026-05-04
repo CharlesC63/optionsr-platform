@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}OptionsR Cockpit{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='cockpit.css') }}" />
+  </head>
+  <body class="cockpit">
+    <header class="cockpit-header">
+      <div class="cockpit-header__brand">
+        <span class="cockpit-header__name">OptionsR</span>
+        <span class="cockpit-header__sub">cockpit / phase 5.5</span>
+      </div>
+      <nav class="cockpit-nav">
+        <a href="{{ url_for('view_overview') }}" class="cockpit-nav__link">overview</a>
+        <a href="{{ url_for('view_ticker', symbol=ticker if ticker else 'SPY') }}" class="cockpit-nav__link">ticker</a>
+        <a href="{{ url_for('view_scanner') }}" class="cockpit-nav__link">scanner</a>
+      </nav>
+      <div class="cockpit-header__meta">
+        <span data-cockpit-clock>--:--:--</span>
+        <span class="cockpit-header__build">v{{ version }}</span>
+      </div>
+    </header>
+    <main class="cockpit-main">
+      {% block content %}{% endblock %}
+    </main>
+    <script src="{{ url_for('static', path='cockpit.js') }}" defer></script>
+  </body>
+</html>

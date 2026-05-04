@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% import "_panel_card.html" as components %}
+
+{% block title %}{{ ticker }} · Drilldown · OptionsR Cockpit{% endblock %}
+
+{% block content %}
+<div class="view view--ticker">
+  <section class="ticker-header">
+    <h1 class="ticker-header__sym">{{ ticker }}</h1>
+    <form method="get" action="" class="ticker-header__form" onsubmit="event.preventDefault(); var v=this.symbol.value.trim().toUpperCase(); if(v) window.location.href='/ticker/'+encodeURIComponent(v);">
+      <input name="symbol" placeholder="symbol" maxlength="8" autocomplete="off" />
+      <button type="submit">go</button>
+    </form>
+    {% set rdata = panels.regime.data if panels.regime.ok else None %}
+    {% if rdata %}
+      <span class="ticker-header__regime ticker-header__regime--{{ rdata.regime|default('unknown') }}">
+        {{ rdata.regime|default('--')|upper }}
+      </span>
+    {% endif %}
+  </section>
+
+  <section class="grid grid--two-up">
+    {% call(data) components.panel_card(panels.gex_surface, 'M01', 'Dealer GEX Surface', '/api/panels/M01?ticker=' ~ ticker, 'panel--surface') %}
+      {% set rows = data.rows or [] %}
+      <dl class="kv">
+        <dt>spot</dt><dd class="num">{{ ('%.2f'|format(data.spot)) if data.spot is not none else '--' }}</dd>
+        <dt>0γ</dt><dd class="num">{{ ('%.2f'|format(data.zero_gamma)) if data.zero_gamma is not none else '--' }}</dd>
+        <dt>call wall</dt><dd class="num">{{ ('%.2f'|format(data.call_wall)) if data.call_wall is not none else '--' }}</dd>
+        <dt>put wall</dt><dd class="num">{{ ('%.2f'|format(data.put_wall)) if data.put_wall is not none else '--' }}</dd>
+      </dl>
+      <table class="data-table data-table--compact">
+        <thead><tr><th>strike</th><th class="num">call γ</th><th class="num">put γ</th><th class="num">net γ</th></tr></thead>
+        <tbody>
+          {% for r in rows[:12] %}
+            <tr>
+              <td class="num">{{ '%.2f'|format(r.strike) }}</td>
+              <td class="num">{{ '%.0f'|format(r.call_gex) }}</td>
+              <td class="num">{{ '%.0f'|format(r.put_gex) }}</td>
+              <td class="num">{{ '%.0f'|format(r.net_gex) }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="4" class="muted">no strikes</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endcall %}
+
+    {% call(data) components.panel_card(panels.net_gamma, 'M02', 'Net Gamma Profile', '/api/panels/M02?ticker=' ~ ticker, 'panel--profile') %}
+      {% set pts = data.points or [] %}
+      <dl class="kv">
+        <dt>spot</dt><dd class="num">{{ ('%.2f'|format(data.current_spot)) if data.current_spot is not none else '--' }}</dd>
+        <dt>net γ @ spot</dt><dd class="num">{{ ('%.0f'|format(data.net_gamma_at_spot)) if data.net_gamma_at_spot is not none else '--' }}</dd>
+      </dl>
+      <p class="muted">{{ pts|length }} grid points</p>
+    {% endcall %}
+  </section>
+
+  <section class="grid grid--two-up">
+    {% call(data) components.panel_card(panels.iv_smile, 'M08', 'IV Smile', '/api/panels/M08?ticker=' ~ ticker) %}
+      {% set smiles = data.smiles or [] %}
+      <p class="muted">tenor: {{ data.tenor or '--' }} · {{ smiles|length }} smile(s)</p>
+      <ul class="bullets">
+        {% for s in smiles[:6] %}
+          <li>{{ s.expiry }} · {{ (s.points or [])|length }} pts</li>
+        {% endfor %}
+      </ul>
+    {% endcall %}
+
+    {% call(data) components.panel_card(panels.term_structure, 'M10', 'Term Structure', '/api/panels/M10?ticker=' ~ ticker) %}
+      {% set pts = data.points or [] %}
+      <p class="muted">backwardation: {{ 'yes' if data.backwardation else 'no' }}</p>
+      <table class="data-table data-table--compact">
+        <thead><tr><th>expiry</th><th class="num">dte</th><th class="num">atm IV</th></tr></thead>
+        <tbody>
+          {% for p in pts[:10] %}
+            <tr><td>{{ p.expiry }}</td><td class="num">{{ p.dte }}</td><td class="num">{{ '%.4f'|format(p.atm_iv) }}</td></tr>
+          {% else %}
+            <tr><td colspan="3" class="muted">no points</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endcall %}
+  </section>
+
+  <section class="grid grid--two-up">
+    {% call(data) components.panel_card(panels.regime, 'M03', 'Dealer Gamma Flip', '/api/panels/M03?ticker=' ~ ticker, 'panel--flip') %}
+      <dl class="kv">
+        <dt>regime</dt><dd>{{ data.regime|upper }}</dd>
+        <dt>net γ</dt><dd class="num">{{ '%.2f'|format(data.net_gamma) }}</dd>
+        <dt>dist to flip</dt><dd class="num">{{ ('%.2f'|format(data.distance_to_flip)) if data.distance_to_flip is not none else '--' }}</dd>
+      </dl>
+      <div class="flip-bar" data-flip data-regime="{{ data.regime|default('unknown') }}">
+        <div class="flip-bar__needle"></div>
+      </div>
+    {% endcall %}
+
+    {% call(data) components.panel_card(panels.greeks, 'M09', 'Greeks', '/api/panels/M09?ticker=' ~ ticker) %}
+      {% set agg = data.aggregate or {} %}
+      <dl class="kv">
+        <dt>Δ</dt><dd class="num">{{ '%.4f'|format(agg.delta|default(0.0)) }}</dd>
+        <dt>Γ</dt><dd class="num">{{ '%.4f'|format(agg.gamma|default(0.0)) }}</dd>
+        <dt>V</dt><dd class="num">{{ '%.4f'|format(agg.vega|default(0.0)) }}</dd>
+        <dt>Θ</dt><dd class="num">{{ '%.4f'|format(agg.theta|default(0.0)) }}</dd>
+      </dl>
+      <p class="muted">{{ (data.rows or [])|length }} expiry/strike rows</p>
+    {% endcall %}
+  </section>
+
+  <section class="grid">
+    {% call(data) components.panel_card(panels.darkpool, 'M05', 'Dark Pool Prints', '/api/panels/M05?ticker=' ~ ticker, 'panel--darkpool') %}
+      {% set prints = data.prints or [] %}
+      <table class="data-table">
+        <thead><tr><th>ticker</th><th class="num">price</th><th class="num">size</th><th class="num">notional</th><th>at</th></tr></thead>
+        <tbody>
+          {% for p in prints[:20] %}
+            <tr>
+              <td>{{ p.ticker }}</td>
+              <td class="num">{{ '%.2f'|format(p.price) }}</td>
+              <td class="num">{{ p.size }}</td>
+              <td class="num">{{ '%.0f'|format(p.notional) }}</td>
+              <td>{{ p.executed_at }}</td>
+            </tr>
+          {% else %}
+            <tr><td colspan="5" class="muted">no prints</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% endcall %}
+  </section>
+</div>
+{% endblock %}
