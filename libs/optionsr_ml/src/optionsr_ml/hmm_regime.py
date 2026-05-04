@@ -237,10 +237,14 @@ def load_model(source: str | Path) -> HMMRegimeModel:
         client = boto3.client("s3")
         response = client.get_object(Bucket=bucket, Key=key)
         body = response["Body"].read()
-        return pickle.loads(io.BytesIO(body).read() if isinstance(body, bytes) else body)
+        loaded_s3: HMMRegimeModel = pickle.loads(
+            io.BytesIO(body).read() if isinstance(body, bytes) else body
+        )
+        return loaded_s3
 
     with Path(source_str).open("rb") as fh:
-        return pickle.load(fh)
+        loaded_local: HMMRegimeModel = pickle.load(fh)
+        return loaded_local
 
 
 __all__ = [
