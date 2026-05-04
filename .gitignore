@@ -234,3 +234,10 @@ override.tf.json
 *_override.tf.json
 backend.tf.bak
 backend.tf.real
+# M10 — append these lines to the existing .gitignore at the repo root.
+
+# M10 bulk pull — local-only data tree.
+~/optionsr-data/
+optionsr-data/
+scripts/m10_bulk_pull/.env
+scripts/m10_bulk_pull/__pycache__/
