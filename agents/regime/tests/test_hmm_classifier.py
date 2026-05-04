@@ -52,9 +52,7 @@ def _build_synthetic_features(
         daily_return[t] = rng.normal(mu, sigma)
         rv_20d[t] = max(1e-4, sigma * 16.0 + rng.normal(0.0, 0.005))
         vix_spot[t] = max(8.0, vix + rng.normal(0.0, 1.0))
-    features = pd.DataFrame(
-        {"daily_return": daily_return, "rv_20d": rv_20d, "vix_spot": vix_spot}
-    )
+    features = pd.DataFrame({"daily_return": daily_return, "rv_20d": rv_20d, "vix_spot": vix_spot})
     true_labels = pd.Series([label_order[s] for s in states], name="true_label")
     return features, true_labels
 

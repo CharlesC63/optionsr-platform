@@ -102,8 +102,7 @@ def _validate_features(features: pd.DataFrame, return_column: str) -> None:
         raise ValueError("features DataFrame is empty")
     if return_column not in features.columns:
         raise ValueError(
-            f"features missing return_column={return_column!r}; "
-            f"have {list(features.columns)!r}"
+            f"features missing return_column={return_column!r}; have {list(features.columns)!r}"
         )
     if features.isna().any().any():
         raise ValueError("features contain NaN values")

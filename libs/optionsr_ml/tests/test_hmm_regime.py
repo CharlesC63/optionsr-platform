@@ -62,9 +62,7 @@ def _make_synthetic_dataset(n: int = 4000, seed: int = 7) -> tuple[pd.DataFrame,
         rv_20d[t] = max(1e-4, params["sigma"] * 16.0 + rng.normal(0.0, 0.005))
         vix_spot[t] = max(8.0, params["vix"] + rng.normal(0.0, 1.0))
 
-    features = pd.DataFrame(
-        {"daily_return": daily_return, "rv_20d": rv_20d, "vix_spot": vix_spot}
-    )
+    features = pd.DataFrame({"daily_return": daily_return, "rv_20d": rv_20d, "vix_spot": vix_spot})
     return features, pd.Series(true_labels, name="true_label")
 
 
