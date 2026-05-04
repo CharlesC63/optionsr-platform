@@ -86,9 +86,7 @@ def test_resolver_dispatches_to_sleeve_prefixed_module(
     """``sleeve_{candidate}`` must win over the bare ``{candidate}`` lookup."""
 
     candidate = sleeve.lower().replace("-", "_")
-    _install_fake_sleeve_module(
-        monkeypatch, f"sleeve_{candidate}", marker=f"sleeve_{candidate}"
-    )
+    _install_fake_sleeve_module(monkeypatch, f"sleeve_{candidate}", marker=f"sleeve_{candidate}")
     _install_fake_sleeve_module(monkeypatch, candidate, marker=candidate)
 
     resolved = modal_runner._resolve_sleeve_runner(sleeve)
@@ -155,9 +153,7 @@ def test_resolver_normalises_dashes_to_underscores(
 ) -> None:
     """``"0-dte"`` ⇒ ``"0_dte"`` ⇒ ``sleeve_0_dte`` lookup."""
 
-    _install_fake_sleeve_module(
-        monkeypatch, "sleeve_0_dte", marker="sleeve_0_dte"
-    )
+    _install_fake_sleeve_module(monkeypatch, "sleeve_0_dte", marker="sleeve_0_dte")
 
     resolved = modal_runner._resolve_sleeve_runner("0-DTE")
     out = resolved(
@@ -235,9 +231,7 @@ def _seed_manifest(s3: Any, jan_sha: str, feb_sha: str) -> None:
                 "month": 1,
                 "row_count": 10,
                 "sha256": jan_sha,
-                "s3_key": data_loader._partition_s3_key(
-                    "SPY", "options_chains", 2024, 1
-                ),
+                "s3_key": data_loader._partition_s3_key("SPY", "options_chains", 2024, 1),
             },
             {
                 "symbol": "SPY",
@@ -246,9 +240,7 @@ def _seed_manifest(s3: Any, jan_sha: str, feb_sha: str) -> None:
                 "month": 2,
                 "row_count": 4,
                 "sha256": feb_sha,
-                "s3_key": data_loader._partition_s3_key(
-                    "SPY", "options_chains", 2024, 2
-                ),
+                "s3_key": data_loader._partition_s3_key("SPY", "options_chains", 2024, 2),
             },
         ]
     }
