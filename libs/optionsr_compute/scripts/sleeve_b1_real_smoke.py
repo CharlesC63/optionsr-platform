@@ -119,6 +119,7 @@ class _FixtureReader(data_loader.ThetaCacheReader):
 def _build_fixture_factory(s3: Any, local_root: str):
     def _factory() -> Any:
         return _FixtureReader(s3, local_root)
+
     return _factory
 
 
@@ -171,9 +172,7 @@ def _restore_resolver(original: Any) -> None:
 def main() -> dict[str, Any]:
     profile = os.environ.get("AWS_PROFILE", "optionsr")
     s3 = boto3.Session(profile_name=profile).client("s3")
-    local_root = os.environ.get(
-        "OPTIONSR_SMOKE_LOCAL_CACHE", "/tmp/optionsr-b1-smoke-cache"
-    )
+    local_root = os.environ.get("OPTIONSR_SMOKE_LOCAL_CACHE", "/tmp/optionsr-b1-smoke-cache")
     Path(local_root).mkdir(parents=True, exist_ok=True)
     factory = _build_fixture_factory(s3, local_root)
 
@@ -188,9 +187,7 @@ def main() -> dict[str, Any]:
     placeholder_wall = placeholder_df.attrs.get("wall_seconds")
 
     real_records = [_normalize_row(r) for r in real_df.to_dict(orient="records")]
-    placeholder_records = [
-        _normalize_row(r) for r in placeholder_df.to_dict(orient="records")
-    ]
+    placeholder_records = [_normalize_row(r) for r in placeholder_df.to_dict(orient="records")]
 
     metric_cols = (
         "n_trades",
@@ -237,18 +234,14 @@ def main() -> dict[str, Any]:
         "placeholder_runner": {
             "wall_seconds": placeholder_wall,
             "rows": len(placeholder_df),
-            "kernel_versions": sorted(
-                {str(v) for v in placeholder_df.get("kernel_version", [])}
-            ),
+            "kernel_versions": sorted({str(v) for v in placeholder_df.get("kernel_version", [])}),
             "samples": placeholder_records,
         },
         "comparison": {
             "differing_rows": differing_rows,
             "total_rows": len(real_records),
             "diff_samples": diff_samples,
-            "verdict": (
-                "WIRING_PROVEN" if differing_rows > 0 else "WIRING_SUSPECT"
-            ),
+            "verdict": ("WIRING_PROVEN" if differing_rows > 0 else "WIRING_SUSPECT"),
         },
         "ran_at": datetime.datetime.now(tz=datetime.UTC).isoformat(),
     }

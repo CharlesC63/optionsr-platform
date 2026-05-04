@@ -335,15 +335,11 @@ class TestTrendFilterPass:
 class TestEntryTriggerFires:
     @pytest.fixture
     def bull_bar(self) -> pd.Series:
-        return pd.Series(
-            {"open": 99.0, "high": 100.5, "low": 98.5, "close": 100.0}
-        )
+        return pd.Series({"open": 99.0, "high": 100.5, "low": 98.5, "close": 100.0})
 
     @pytest.fixture
     def prev_bar(self) -> pd.Series:
-        return pd.Series(
-            {"open": 100.0, "high": 100.0, "low": 98.0, "close": 99.0}
-        )
+        return pd.Series({"open": 100.0, "high": 100.0, "low": 98.0, "close": 99.0})
 
     def test_no_prev_bar_returns_false(self, bull_bar: pd.Series) -> None:
         assert not _entry_trigger_fires(
@@ -357,9 +353,7 @@ class TestEntryTriggerFires:
             bb_lower=99.0,
         )
 
-    def test_rsi2_oversold_pass(
-        self, bull_bar: pd.Series, prev_bar: pd.Series
-    ) -> None:
+    def test_rsi2_oversold_pass(self, bull_bar: pd.Series, prev_bar: pd.Series) -> None:
         assert _entry_trigger_fires(
             token="rsi2_oversold",
             bar=bull_bar,
@@ -371,9 +365,7 @@ class TestEntryTriggerFires:
             bb_lower=98.0,
         )
 
-    def test_rsi2_oversold_fail_no_close_above_open(
-        self, prev_bar: pd.Series
-    ) -> None:
+    def test_rsi2_oversold_fail_no_close_above_open(self, prev_bar: pd.Series) -> None:
         bar = pd.Series({"open": 100.0, "high": 100.0, "low": 99.0, "close": 99.0})
         assert not _entry_trigger_fires(
             token="rsi2_oversold",
@@ -386,9 +378,7 @@ class TestEntryTriggerFires:
             bb_lower=98.0,
         )
 
-    def test_rsi14_curl_up_pass(
-        self, bull_bar: pd.Series, prev_bar: pd.Series
-    ) -> None:
+    def test_rsi14_curl_up_pass(self, bull_bar: pd.Series, prev_bar: pd.Series) -> None:
         assert _entry_trigger_fires(
             token="rsi14_curl_up",
             bar=bull_bar,
@@ -415,9 +405,7 @@ class TestEntryTriggerFires:
         )
 
     def test_bb_lower_touch_pass(self, prev_bar: pd.Series) -> None:
-        bar = pd.Series(
-            {"open": 99.0, "high": 100.0, "low": 97.0, "close": 99.5}
-        )
+        bar = pd.Series({"open": 99.0, "high": 100.0, "low": 97.0, "close": 99.5})
         assert _entry_trigger_fires(
             token="bb_lower_touch",
             bar=bar,
@@ -430,9 +418,7 @@ class TestEntryTriggerFires:
         )
 
     def test_bb_lower_touch_nan_returns_false(self, prev_bar: pd.Series) -> None:
-        bar = pd.Series(
-            {"open": 99.0, "high": 100.0, "low": 97.0, "close": 99.5}
-        )
+        bar = pd.Series({"open": 99.0, "high": 100.0, "low": 97.0, "close": 99.5})
         assert not _entry_trigger_fires(
             token="bb_lower_touch",
             bar=bar,
@@ -457,9 +443,7 @@ class TestEntryTriggerFires:
             bb_lower=98.0,
         )
 
-    def test_ema_dip_and_close_above_fail_close_below_short_ema(
-        self, prev_bar: pd.Series
-    ) -> None:
+    def test_ema_dip_and_close_above_fail_close_below_short_ema(self, prev_bar: pd.Series) -> None:
         bar = pd.Series({"open": 99.0, "high": 100.5, "low": 97.0, "close": 98.5})
         assert not _entry_trigger_fires(
             token="ema_dip_and_close_above",
@@ -472,9 +456,7 @@ class TestEntryTriggerFires:
             bb_lower=98.0,
         )
 
-    def test_unknown_token_returns_false(
-        self, bull_bar: pd.Series, prev_bar: pd.Series
-    ) -> None:
+    def test_unknown_token_returns_false(self, bull_bar: pd.Series, prev_bar: pd.Series) -> None:
         assert not _entry_trigger_fires(
             token="unknown",
             bar=bull_bar,
@@ -555,9 +537,17 @@ class TestSelectCallForEntry:
 
     def test_no_calls(self) -> None:
         df = pd.DataFrame(
-            [{"asof_date": datetime.date(2024, 1, 2), "right": "P", "strike": 100,
-              "expiration": datetime.date(2024, 2, 1), "delta": -0.5,
-              "bid": 1.0, "ask": 1.1}]
+            [
+                {
+                    "asof_date": datetime.date(2024, 1, 2),
+                    "right": "P",
+                    "strike": 100,
+                    "expiration": datetime.date(2024, 2, 1),
+                    "delta": -0.5,
+                    "bid": 1.0,
+                    "ask": 1.1,
+                }
+            ]
         )
         out = _select_call_for_entry(
             df,
@@ -569,8 +559,7 @@ class TestSelectCallForEntry:
         assert out is None
 
     def test_dte_filter_eliminates_all(self) -> None:
-        rows = _make_chain_for_date(datetime.date(2024, 1, 2), 100.0,
-                                     expiration_offset_days=10)
+        rows = _make_chain_for_date(datetime.date(2024, 1, 2), 100.0, expiration_offset_days=10)
         out = _select_call_for_entry(
             pd.DataFrame(rows),
             asof=datetime.date(2024, 1, 2),
@@ -674,9 +663,7 @@ class TestChainsAt:
 class TestLookupQuote:
     def test_no_chains(self) -> None:
         assert (
-            _lookup_quote(None, datetime.date(2024, 1, 2),
-                          datetime.date(2024, 2, 1), 100.0)
-            is None
+            _lookup_quote(None, datetime.date(2024, 1, 2), datetime.date(2024, 2, 1), 100.0) is None
         )
 
     def test_no_match_returns_none(self) -> None:
@@ -818,9 +805,7 @@ class TestTradeDataclass:
 
 class TestEmptyResult:
     def test_shape_conforms(self) -> None:
-        out = _empty_result(
-            "TEST", "b1", {"alpha": 1}, ("2024-01-01", "2024-12-31")
-        )
+        out = _empty_result("TEST", "b1", {"alpha": 1}, ("2024-01-01", "2024-12-31"))
         for field in (
             "symbol",
             "sleeve",
@@ -866,9 +851,7 @@ class TestSummarise:
         )
 
     def test_no_trades_falls_back_to_empty(self) -> None:
-        out = _summarise(
-            [], symbol="X", sleeve="b1", params={}, fold=("2024-01-01", "2024-12-31")
-        )
+        out = _summarise([], symbol="X", sleeve="b1", params={}, fold=("2024-01-01", "2024-12-31"))
         assert out["n_trades"] == 0
 
     def test_single_trade_nan_metrics(self) -> None:
@@ -1289,13 +1272,10 @@ class TestRunOneFold:
             )
         assert out["n_trades"] == 0
         assert any(
-            "WIRING_PROVEN" in r.message and "skip_no_chain" in r.message
-            for r in caplog.records
+            "WIRING_PROVEN" in r.message and "skip_no_chain" in r.message for r in caplog.records
         )
 
-    def test_no_chain_match_skips_with_wiring_log(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
+    def test_no_chain_match_skips_with_wiring_log(self, caplog: pytest.LogCaptureFixture) -> None:
         # Chains exist but nothing in delta band 0.40-0.50.
         bars = _trending_bars(end="2024-01-31")
         # Build chains with only deep-OTM / very low-delta calls.

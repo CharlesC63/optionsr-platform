@@ -216,9 +216,8 @@ def _percentile_rank_trailing(series: pd.Series, lookback: int) -> pd.Series:
     # rolling.rank with pct=True returns 1-based rank divided by count;
     # we shift by 1 so the rank is "where does today sit vs the prior
     # ``lookback`` bars" rather than including itself.
-    return (
-        series.rolling(window=lookback, min_periods=max(20, lookback // 4))
-        .rank(pct=True, ascending=True)
+    return series.rolling(window=lookback, min_periods=max(20, lookback // 4)).rank(
+        pct=True, ascending=True
     )
 
 
@@ -242,11 +241,7 @@ def _trend_filter_pass(
         # Combined gate: positive 200d slope AND 50>200 SMA AND price
         # above 200 SMA. The strictest filter -- §1.2.3.1's "uptrend
         # established" lock.
-        return (
-            slope_200d > SLOPE_POS_THRESHOLD
-            and sma_50d > sma_200d
-            and close > sma_200d
-        )
+        return slope_200d > SLOPE_POS_THRESHOLD and sma_50d > sma_200d and close > sma_200d
     return False
 
 
@@ -369,8 +364,10 @@ def _select_call_for_entry(
         df = df[df["right"].astype(str).str.upper() == "C"]
     if df.empty:
         return None
-    dte = df["expiration"].apply(_coerce_date).apply(
-        lambda d: (d - asof).days if d is not None else -1
+    dte = (
+        df["expiration"]
+        .apply(_coerce_date)
+        .apply(lambda d: (d - asof).days if d is not None else -1)
     )
     dte_lo, dte_hi = dte_band
     df = df.assign(_dte=dte)
@@ -380,9 +377,7 @@ def _select_call_for_entry(
 
     delta_lo, delta_hi = delta_band
     if "delta" in df.columns:
-        df = df[
-            (df["delta"].abs() >= delta_lo) & (df["delta"].abs() <= delta_hi)
-        ]
+        df = df[(df["delta"].abs() >= delta_lo) & (df["delta"].abs() <= delta_hi)]
     if df.empty:
         return None
 
@@ -583,9 +578,7 @@ def run_one_fold(
     dte_band = _resolve_dte_band(params)
     delta_band = _resolve_delta_band(params)
     proximity_pct = float(params.get("proximity_pct", DEFAULT_PROXIMITY_PCT))
-    use_pullback_percentile = bool(
-        params.get("use_pullback_percentile_gate", False)
-    )
+    use_pullback_percentile = bool(params.get("use_pullback_percentile_gate", False))
     commission_per_contract = float(
         params.get("commission_per_contract", DEFAULT_COMMISSION_PER_CONTRACT)
     )
@@ -603,9 +596,7 @@ def run_one_fold(
     df["sma_50"] = close.rolling(window=50, min_periods=10).mean()
     df["slope_200"] = _slope(close, lookback=200)
     df["bb_lower"] = _bollinger_lower(close, BB_PERIOD, BB_NUM_STD)
-    df["rsi2_pctile_252"] = _percentile_rank_trailing(
-        df["rsi2"], PULLBACK_PERCENTILE_LOOKBACK
-    )
+    df["rsi2_pctile_252"] = _percentile_rank_trailing(df["rsi2"], PULLBACK_PERCENTILE_LOOKBACK)
 
     # When fewer than 200 bars are available, the slope_200 series is
     # NaN -- degrade to a 50d slope so short fixture folds still get a
@@ -656,9 +647,7 @@ def run_one_fold(
             )
             if exit_reason is not None:
                 exit_premium = current_premium
-                exit_spread = (
-                    _quote_spread(current_quote) if current_quote is not None else 0.0
-                )
+                exit_spread = _quote_spread(current_quote) if current_quote is not None else 0.0
                 trades.append(
                     _Trade(
                         entry_date=open_position["entry_date"],
@@ -683,12 +672,8 @@ def run_one_fold(
             continue
 
         slope_200 = float(bar["slope_200"]) if not math.isnan(bar["slope_200"]) else 0.0
-        sma_200 = (
-            float(bar["sma_200"]) if not math.isnan(bar["sma_200"]) else float(bar["close"])
-        )
-        sma_50 = (
-            float(bar["sma_50"]) if not math.isnan(bar["sma_50"]) else float(bar["close"])
-        )
+        sma_200 = float(bar["sma_200"]) if not math.isnan(bar["sma_200"]) else float(bar["close"])
+        sma_50 = float(bar["sma_50"]) if not math.isnan(bar["sma_50"]) else float(bar["close"])
         if not _trend_filter_pass(
             token=trend_filter,
             slope_200d=slope_200,
@@ -722,9 +707,7 @@ def run_one_fold(
         prev_bar = df.iloc[i - 1] if i > 0 else None
         rsi2 = float(bar["rsi2"]) if not math.isnan(bar["rsi2"]) else 50.0
         rsi14 = float(bar["rsi14"]) if not math.isnan(bar["rsi14"]) else 50.0
-        bb_lower = (
-            float(bar["bb_lower"]) if not math.isnan(bar["bb_lower"]) else float("nan")
-        )
+        bb_lower = float(bar["bb_lower"]) if not math.isnan(bar["bb_lower"]) else float("nan")
         if not _entry_trigger_fires(
             token=entry_trigger,
             bar=bar,
@@ -814,9 +797,7 @@ def run_one_fold(
             if current_quote is not None
             else open_position["last_premium"]
         )
-        exit_spread = (
-            _quote_spread(current_quote) if current_quote is not None else 0.0
-        )
+        exit_spread = _quote_spread(current_quote) if current_quote is not None else 0.0
         trades.append(
             _Trade(
                 entry_date=open_position["entry_date"],
@@ -877,9 +858,7 @@ def _decide_exit(
 
     if exit_logic == "fixed_r_multiple_1_5" or exit_logic == "target":
         atr_at_entry = open_position["atr_at_entry"]
-        target = underlying_at_entry + FIXED_R_MULT * (
-            atr_at_entry if atr_at_entry > 0 else risk
-        )
+        target = underlying_at_entry + FIXED_R_MULT * (atr_at_entry if atr_at_entry > 0 else risk)
         if cl >= target:
             return "fixed_r_target"
 
@@ -895,9 +874,7 @@ def _decide_exit(
         atr_at_entry = open_position["atr_at_entry"]
         atr_for_trail = atr_at_entry if atr_at_entry > 0 else risk
         trail_level = highest_close - TRAIL_ATR_MULT * atr_for_trail
-        target = underlying_at_entry + FIXED_R_MULT * (
-            atr_at_entry if atr_at_entry > 0 else risk
-        )
+        target = underlying_at_entry + FIXED_R_MULT * (atr_at_entry if atr_at_entry > 0 else risk)
         if cl <= trail_level:
             return "trailing_stop"
         if cl >= target:
