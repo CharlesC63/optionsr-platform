@@ -68,7 +68,10 @@ from regime.classifiers import (
     compute_sizing_scalar,
 )
 from regime.data_adapters import FeatureProvider, MassiveUnusualWhalesAdapter
+from regime.hmm_classifier import HMMClassifier
 from regime.policies import (
+    LABEL_SEVERITY,
+    ClassifierKind,
     RegimeLabel,
     RegimeSettings,
     SnapshotKind,
@@ -172,12 +175,14 @@ class RegimeAgent(BaseAgent):
         regime_settings: RegimeSettings | None = None,
         feature_provider: FeatureProvider | None = None,
         pg_pool: asyncpg.Pool | None = None,
+        hmm_classifier: HMMClassifier | None = None,
     ) -> None:
         super().__init__(config)
         self.settings = regime_settings or RegimeSettings()
         self._feature_provider: FeatureProvider = feature_provider or MassiveUnusualWhalesAdapter()
         self._pg_pool_override: asyncpg.Pool | None = pg_pool
         self._pg_pool: asyncpg.Pool | None = None
+        self._hmm_classifier: HMMClassifier | None = hmm_classifier
         self._outbox: OutboxClient | None = None
         self._schema_loader = SchemaLoader()
         self._context_writer = RedisContextWriter(
@@ -364,6 +369,37 @@ class RegimeAgent(BaseAgent):
                 await asyncio.wait_for(self._stop.wait(), timeout=interval)
 
     # ------------------------------------------------------------------
+    # Classifier dispatch
+    # ------------------------------------------------------------------
+
+    def set_hmm_classifier_for_testing(self, classifier: HMMClassifier | None) -> None:
+        """Inject an :class:`HMMClassifier` for tests."""
+        self._hmm_classifier = classifier
+
+    def _dispatch_classifier(self, features: RegimeFeatures) -> RegimeLabel:
+        """Route classification to rules / HMM / ensemble per settings."""
+        kind = self.settings.classifier
+        rules_label = classify_regime_label(features, self.settings)
+        if kind is ClassifierKind.rules:
+            return rules_label
+        if self._hmm_classifier is None:
+            self.log.warning(
+                "regime_classifier_fallback_to_rules",
+                reason="hmm_model_not_loaded",
+                requested=kind.value,
+            )
+            return rules_label
+        hmm_label = self._hmm_classifier.classify(features)
+        if kind is ClassifierKind.hmm:
+            return hmm_label
+        # Ensemble: keep the more conservative (more severe) label.
+        if rules_label is hmm_label:
+            return rules_label
+        if LABEL_SEVERITY[hmm_label.value] > LABEL_SEVERITY[rules_label.value]:
+            return hmm_label
+        return rules_label
+
+    # ------------------------------------------------------------------
     # Classification + emit pipeline
     # ------------------------------------------------------------------
 
@@ -395,7 +431,7 @@ class RegimeAgent(BaseAgent):
 
             # 2. Pure-function classification ---------------------------
             with _tracer.start_as_current_span("regime.classify"):
-                label = classify_regime_label(features, self.settings)
+                label = self._dispatch_classifier(features)
                 vol_level = classify_vol_level(features, self.settings)
                 term_structure = classify_term_structure(features, self.settings)
                 breadth_band = classify_breadth(features, self.settings)
