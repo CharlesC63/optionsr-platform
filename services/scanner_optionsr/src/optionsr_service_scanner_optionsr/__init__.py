@@ -1,3 +1,3 @@
-"""OptionsR Service: Scanner Optionsr."""
+"""OptionsR Service: Scanner-OptionsR — Phase 5.5 scanner catalog."""
 
-__version__ = "0.0.1"
+__version__ = "0.1.0"
