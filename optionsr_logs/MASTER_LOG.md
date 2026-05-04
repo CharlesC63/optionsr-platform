@@ -69,3 +69,53 @@ edits to old ones. Read this in full at the start of every session.
 - `uv run mypy libs/optionsr_compute libs/optionsr_data` -> no issues
 - `terraform fmt` + `terraform validate` on `infra/environments/dev/` -> pass
 - Local smoke sweep with 4 jobs returned a populated DataFrame and an evaluated `GateResult`
+
+## 2026-05-02 — Sleeve I39 (Income 3-9 DTE Short Premium) walk-forward research
+
+**Branch:** `feat/sleeve-i39-research` (off `feat/modal-compute-infra`)
+**Pipeline:** Master Roadmap v3 §C1.1 → §C1.10 (full)
+**Verdict:** **FAIL-CLOSED** — 0 / 239 param rows clear all eight gates; promotion BLOCKED. Correct outcome on the synthetic kernel.
+
+### Sweep configuration
+
+- Universe: 30 high-IV-rank, high-liquidity names (5 index ETFs + 10 sector ETFs + 15 mega-cap singles)
+- Param grid: 239 viable rows (target ~240; full Cartesian 2,916 pruned by §C1.2 viability filter)
+- Walk-forward folds: 5 rolling annual windows 2021-01 → 2025-12
+- Total jobs: 35,850 (under the 50K hard cap and the 40 USD budget at $0.001/job)
+- Linear cost: $35.85 (~$4 slack vs ceiling)
+- Wall time: ~4.6 s on the synthetic kernel (in-process fallback)
+- Top failing gates: `max_drawdown` (239/239), `param_robustness` (239/239), `regime_stability` (239/239) — structural artefacts of the synthetic substrate
+
+### Locked constants (frozen for post-Wave-G real-kernel re-sweep)
+
+```
+SLEEVE_I39_MAX_DD_CEILING       = 0.18    # §2.7 short-premium carve-out
+NOTIONAL_RISK_CAP               = 0.015   # mirrors Sleeve D
+ASSIGNMENT_RISK_BPS             = 15.0    # higher than D — short-DTE pin/early-exercise
+MIN_UNIVERSE_SIZE               = 20
+DEFAULT_UNIVERSE_SIZE           = 30
+EARNINGS_EXCLUSION_DAYS         = 2
+HIT_RATE_FLOOR                  = 0.55    # premium-seller floor
+PROFIT_FACTOR_FLOOR             = 1.30
+MIN_TRADES_FLOOR                = 150
+SHARPE_FLOOR                    = 1.00
+T_STAT_FLOOR                    = 2.00
+OOS_IS_RATIO_FLOOR              = 0.70
+EV_FLOOR                        = 0.00
+```
+
+### Files added
+
+- `libs/optionsr_compute/src/optionsr_compute/sleeves/__init__.py`
+- `libs/optionsr_compute/src/optionsr_compute/sleeves/sleeve_i39.py` (161 stmts, 64 branches, 100% line + branch coverage, ruff clean)
+- `libs/optionsr_compute/scripts/run_sleeve_i39_research.py` (walk-forward driver wired to `optionsr_compute.modal_runner`)
+- `libs/optionsr_compute/tests/test_sleeve_i39.py` (50 tests)
+- `optionsr_logs/sleeve_i39_research_2026-05-02.md` (research report)
+
+### Naming overlap note
+
+A separate hypothesis-scanner module at `agents/hypothesis/src/optionsr_hypothesis/sleeves/i39.py` defines I39 as a **39-minute intraday index-ETF scalper** under Sleeve Plan v1. The C1 research module shipped here implements the **Income (3-9 DTE short premium)** specification per the research brief. The two cover distinct stack levels and live in different paths. No collision.
+
+### Action carried forward
+
+Post-Wave-G real-kernel re-sweep required. Do NOT modify the locked constants. Driver supports the `optionsr_compute.cli sweep --sleeve I39` cloud path with `--upload-s3` mirroring to `s3://optionsr-research-artifacts/I39/2026-05-02/` once Modal credentials and the bucket are live.
