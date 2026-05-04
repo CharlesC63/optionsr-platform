@@ -33,7 +33,14 @@ from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
 from . import __version__
 from .cache import TTLCache
-from .clients import ResearchClient, ResearchClientError, RiskClient, RiskClientError
+from .clients import (
+    ResearchClient,
+    ResearchClientError,
+    RiskClient,
+    RiskClientError,
+    ScannerClient,
+    ScannerClientError,
+)
 from .config import Settings, get_settings
 from .dependencies import (
     get_paper_bus,
@@ -44,7 +51,6 @@ from .dependencies import (
     get_viz_client,
 )
 from .paper_log import JsonlPaperTradeBus, PaperSubmissionLog, PaperTradeBus
-from .scanner_client import ScannerClient
 from .viz_client import PanelError, VizClient
 
 SERVICE_NAME = "cockpit_ui"
@@ -70,6 +76,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     scanner = ScannerClient(
         base_url=settings.scanner_url,
         timeout=settings.request_timeout_s,
+        catalog_ttl_s=settings.scanner_catalog_ttl_s,
     )
     research = ResearchClient(
         base_url=settings.research_lab_url,
@@ -251,23 +258,139 @@ async def view_ticker(
 # ---------------------------------------------------------------------------
 
 
+def _catalog_envelope(
+    payload: dict[str, Any] | ScannerClientError,
+) -> tuple[list[dict[str, Any]], str | None]:
+    """Normalize a catalog response into ``(scanners, error)``.
+
+    The Cockpit never bubbles a 5xx into the operator UI: any failure
+    surfaces as a friendly error string above an empty scanner list.
+    """
+    if isinstance(payload, ScannerClientError):
+        return [], f"Scanner-OptionsR unavailable: {payload.detail}"
+    raw = payload.get("scanners") or []
+    scanners = [s for s in raw if isinstance(s, dict)]
+    return scanners, None
+
+
+def _find_catalog_entry(scanners: list[dict[str, Any]], scanner_id: str) -> dict[str, Any] | None:
+    for entry in scanners:
+        if str(entry.get("id")) == scanner_id:
+            return entry
+    return None
+
+
 @app.get("/scanner", response_class=HTMLResponse, name="view_scanner")
 async def view_scanner(
     request: Request,
     scanner: ScannerClient = Depends(get_scanner_client),
 ) -> HTMLResponse:
-    catalog = await scanner.fetch_catalog()
+    """Render the Scanner-OptionsR catalog (M13b).
+
+    Each row is a scanner card with id, title, thesis, declared data
+    dependencies and a per-scanner Run link. The 5s TTL cache lives in
+    the client so repeated reloads do not stampede the upstream.
+    """
+    payload = await scanner.fetch_catalog()
     health_payload = await scanner.health()
+    scanners, error = _catalog_envelope(payload)
     return templates.TemplateResponse(
         request,
         "scanner.html",
         {
-            "catalog": catalog,
+            "scanners": scanners,
+            "error": error,
             "scanner_health": health_payload,
             "service_name": SERVICE_NAME,
             "version": __version__,
         },
     )
+
+
+@app.get(
+    "/scanner/{scanner_id}",
+    response_class=HTMLResponse,
+    name="view_scanner_detail",
+)
+async def view_scanner_detail(
+    request: Request,
+    scanner_id: str,
+    scanner: ScannerClient = Depends(get_scanner_client),
+) -> HTMLResponse:
+    """Render scanner detail — thesis + params form, no result yet."""
+    catalog_payload = await scanner.fetch_catalog()
+    scanners, error = _catalog_envelope(catalog_payload)
+    entry = _find_catalog_entry(scanners, scanner_id)
+    if entry is None and error is None:
+        raise HTTPException(status_code=404, detail=f"unknown scanner: {scanner_id}")
+    return templates.TemplateResponse(
+        request,
+        "scanner_detail.html",
+        {
+            "scanner_id": scanner_id,
+            "entry": entry,
+            "result": None,
+            "submitted_params": {},
+            "error": error,
+            "service_name": SERVICE_NAME,
+            "version": __version__,
+        },
+    )
+
+
+@app.post(
+    "/scanner/{scanner_id}/run",
+    response_class=HTMLResponse,
+    name="scanner_run",
+)
+async def scanner_run(
+    request: Request,
+    scanner_id: str,
+    scanner: ScannerClient = Depends(get_scanner_client),
+) -> HTMLResponse:
+    """Submit the params form and render the ranked result table.
+
+    No-cache on the response — every operator click should re-rank.
+    """
+    catalog_payload = await scanner.fetch_catalog()
+    scanners, catalog_error = _catalog_envelope(catalog_payload)
+    entry = _find_catalog_entry(scanners, scanner_id)
+    if entry is None and catalog_error is None:
+        raise HTTPException(status_code=404, detail=f"unknown scanner: {scanner_id}")
+
+    form = await request.form()
+    submitted: dict[str, Any] = {}
+    for key, value in form.multi_items():
+        sval = str(value).strip()
+        if sval == "":
+            continue
+        submitted[str(key)] = sval
+
+    run_payload = await scanner.run_scanner(scanner_id, submitted)
+    result: dict[str, Any] | None = None
+    run_error: str | None = catalog_error
+    if isinstance(run_payload, ScannerClientError):
+        run_error = (
+            run_error or f"Scanner-OptionsR returned {run_payload.status}: {run_payload.detail}"
+        )
+    else:
+        result = run_payload
+
+    response = templates.TemplateResponse(
+        request,
+        "scanner_detail.html",
+        {
+            "scanner_id": scanner_id,
+            "entry": entry,
+            "result": result,
+            "submitted_params": submitted,
+            "error": run_error,
+            "service_name": SERVICE_NAME,
+            "version": __version__,
+        },
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 # ---------------------------------------------------------------------------

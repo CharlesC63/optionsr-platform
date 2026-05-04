@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+
+{% block title %}Scanner · {{ scanner_id }} · OptionsR Cockpit{% endblock %}
+
+{% block content %}
+<div class="view view--scanner-detail">
+  <p class="breadcrumb">
+    <a href="{{ url_for('view_scanner') }}">← Scanner catalog</a>
+  </p>
+
+  {% if entry %}
+    <h1 class="view__title">
+      <code>{{ entry.id }}</code> — {{ entry.title }}
+    </h1>
+    <p class="view__thesis">{{ entry.thesis }}</p>
+    {% if entry.data_dependencies %}
+      <p class="muted">data: {{ entry.data_dependencies|join(', ') }}</p>
+    {% endif %}
+  {% else %}
+    <h1 class="view__title">
+      <code>{{ scanner_id }}</code>
+    </h1>
+  {% endif %}
+
+  {% if error %}
+    <section class="callout callout--warn">
+      <h2 class="callout__title">◐ Scanner error</h2>
+      <p class="callout__detail">{{ error }}</p>
+    </section>
+  {% endif %}
+
+  <form class="scanner-form"
+        method="post"
+        action="{{ url_for('scanner_run', scanner_id=scanner_id) }}">
+    <fieldset class="scanner-form__params">
+      <legend>Parameters</legend>
+      {% set params = (entry.params if entry else []) or [] %}
+      {% if params %}
+        {% for p in params %}
+          {% set submitted_val = submitted_params.get(p.name) %}
+          {% set field_val = submitted_val if submitted_val is not none else p.default %}
+          <label class="scanner-form__field">
+            <span class="scanner-form__name"><code>{{ p.name }}</code></span>
+            <input class="scanner-form__input"
+                   name="{{ p.name }}"
+                   type="{% if p.type in ('int','float') %}number{% else %}text{% endif %}"
+                   {% if p.type == 'float' %}step="any"{% endif %}
+                   value="{{ field_val if field_val is not none else '' }}" />
+            <span class="scanner-form__hint muted">
+              {{ p.type }}{% if p.description %} — {{ p.description }}{% endif %}
+            </span>
+          </label>
+        {% endfor %}
+      {% else %}
+        <p class="muted">no tunable params</p>
+      {% endif %}
+      <label class="scanner-form__field">
+        <span class="scanner-form__name"><code>limit</code></span>
+        <input class="scanner-form__input"
+               name="limit"
+               type="number"
+               min="1"
+               max="50"
+               value="{{ submitted_params.get('limit', '50') }}" />
+        <span class="scanner-form__hint muted">int — top-N rows (max 50)</span>
+      </label>
+    </fieldset>
+    <p class="scanner-form__actions">
+      <button class="cockpit-btn cockpit-btn--primary" type="submit">Run scan</button>
+    </p>
+  </form>
+
+  {% if result %}
+    <section class="scanner-result">
+      <header class="scanner-result__head">
+        <h2 class="scanner-result__title">Top {{ result.rows|length }} ranked rows</h2>
+        <p class="muted">
+          generated <code>{{ result.generated_at }}</code>
+          {% if result.meta %}· universe {{ result.meta.universe_size|default('--') }}{% endif %}
+        </p>
+      </header>
+      <table class="data-table data-table--scanner">
+        <thead>
+          <tr>
+            <th class="num">#</th>
+            <th>ticker</th>
+            <th class="num">score</th>
+            <th>breakdown</th>
+            <th>links</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in result.rows %}
+            <tr>
+              <td class="num">{{ row.rank }}</td>
+              <td>
+                <a href="{{ url_for('view_ticker', symbol=row.ticker) }}">
+                  {{ row.ticker }}
+                </a>
+              </td>
+              <td class="num">{{ '%.4f'|format(row.score|float) }}</td>
+              <td class="scanner-result__breakdown">
+                {% if row.score_breakdown %}
+                  {% for k, v in row.score_breakdown.items() %}
+                    <span class="kv"><code>{{ k }}</code>={{ '%.3f'|format(v|float) }}</span>{% if not loop.last %} · {% endif %}
+                  {% endfor %}
+                {% else %}
+                  <span class="muted">--</span>
+                {% endif %}
+              </td>
+              <td class="scanner-result__links">
+                {% if row.links %}
+                  {% for label, href in row.links.items() %}
+                    <a href="{{ href }}">{{ label }}</a>{% if not loop.last %} · {% endif %}
+                  {% endfor %}
+                {% else %}
+                  <span class="muted">--</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% else %}
+            <tr><td colspan="5" class="muted">no rows</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

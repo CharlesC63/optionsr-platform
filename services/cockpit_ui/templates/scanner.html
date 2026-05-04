@@ -5,48 +5,57 @@
 {% block content %}
 <div class="view view--scanner">
   <h1 class="view__title">Scanner-OptionsR</h1>
+  <p class="view__sub">
+    {% if scanner_health %}
+      service <code>{{ scanner_health.service }}</code> v{{ scanner_health.version }}
+      — {{ scanner_health.scanners|default(scanners|length) }} scanners registered
+    {% else %}
+      service unreachable
+    {% endif %}
+  </p>
 
-  {% if catalog.deferred %}
+  {% if error %}
     <section class="callout callout--warn">
-      <h2 class="callout__title">◐ Catalog deferred</h2>
-      <p>
-        The Scanner-OptionsR service is currently a Phase-0 hello-world
-        ({{ scanner_health.service if scanner_health else 'service unreachable' }}{% if scanner_health %} v{{ scanner_health.version }}{% endif %}).
-        Its catalog endpoint <code>/scans</code> is not yet implemented.
-      </p>
-      <p class="callout__detail">reason: {{ catalog.reason }}</p>
-      <p>
-        Follow-up: ship the scanner catalog (<code>GET /scans</code>,
-        <code>GET /scans/{id}</code>) so this view can render the
-        operator-grade scan list in M16/M17.
-      </p>
+      <h2 class="callout__title">◐ Catalog unavailable</h2>
+      <p class="callout__detail">{{ error }}</p>
     </section>
-  {% else %}
-    {% set scans = catalog.scans or [] %}
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th>id</th>
-          <th>name</th>
-          <th>universe</th>
-          <th class="num">hits</th>
-          <th>updated</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for scan in scans %}
-          <tr>
-            <td><code>{{ scan.id }}</code></td>
-            <td>{{ scan.name }}</td>
-            <td>{{ scan.universe }}</td>
-            <td class="num">{{ scan.hits|default(0) }}</td>
-            <td>{{ scan.updated_at|default('--') }}</td>
-          </tr>
-        {% else %}
-          <tr><td colspan="5" class="muted">no scans</td></tr>
-        {% endfor %}
-      </tbody>
-    </table>
+  {% endif %}
+
+  {% if scanners %}
+    <section class="scanner-grid">
+      {% for s in scanners %}
+        <article class="scanner-card">
+          <header class="scanner-card__head">
+            <code class="scanner-card__id">{{ s.id }}</code>
+            <h3 class="scanner-card__title">{{ s.title }}</h3>
+          </header>
+          <p class="scanner-card__thesis">{{ s.thesis }}</p>
+          {% if s.params %}
+            <p class="scanner-card__params">
+              <span class="muted">params:</span>
+              {% for p in s.params %}
+                <code>{{ p.name }}</code>{% if not loop.last %}, {% endif %}
+              {% endfor %}
+            </p>
+          {% else %}
+            <p class="scanner-card__params muted">no tunable params</p>
+          {% endif %}
+          {% if s.data_dependencies %}
+            <p class="scanner-card__deps muted">
+              data: {{ s.data_dependencies|join(', ') }}
+            </p>
+          {% endif %}
+          <p class="scanner-card__run">
+            <a class="cockpit-btn"
+               href="{{ url_for('view_scanner_detail', scanner_id=s.id) }}">
+              Run →
+            </a>
+          </p>
+        </article>
+      {% endfor %}
+    </section>
+  {% elif not error %}
+    <p class="muted">no scanners registered</p>
   {% endif %}
 </div>
 {% endblock %}
