@@ -104,7 +104,8 @@ class ExecutionAgent(BaseAgent):
         elif self.exec_settings.broker_mode == "mock":
             self._broker = MockBroker()
         else:
-            # Production: ib_async wrapper would be wired here.
+            # ib_async broker wiring lands in PR #26 (IBKRBroker). Until
+            # that merges, only ``mock`` is wired here.
             raise RuntimeError(f"broker_mode={self.exec_settings.broker_mode!r} is not yet wired")
         # State
         self.order_book = OrderBook()
@@ -129,6 +130,9 @@ class ExecutionAgent(BaseAgent):
 
     async def _startup(self) -> None:
         """Wire outbox + reconciler.  Called from :meth:`run_forever`."""
+        connect = getattr(self._broker, "connect", None)
+        if callable(connect):
+            await connect()
         if self._pg_pool is not None and self._outbox is None:
             self._outbox = OutboxClient(
                 pool=self._pg_pool,
@@ -217,6 +221,10 @@ class ExecutionAgent(BaseAgent):
             task.cancel()
         with contextlib.suppress(asyncio.CancelledError, RuntimeError):
             await asyncio.gather(*self._partial_grace_tasks.values(), return_exceptions=True)
+        disconnect = getattr(self._broker, "disconnect", None)
+        if callable(disconnect):
+            with contextlib.suppress(Exception):
+                await disconnect()
 
     # ------------------------------------------------------------------
     # Supervisor (Wave 2 F-01)

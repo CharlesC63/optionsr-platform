@@ -26,7 +26,7 @@ def test_uw_filter_phase0_permissive() -> None:
 
 
 def test_massive_adapter_protocol_shape() -> None:
-    m = MassiveAdapter()
+    m = MassiveAdapter(api_key="test-stub")
     assert isinstance(m, BarsSource)
     assert isinstance(m, OptionsChainSource)
 
