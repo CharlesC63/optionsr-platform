@@ -111,7 +111,13 @@ consider_namespace_packages = true
 [tool.coverage.run]
 branch = true
 source = ["libs", "agents", "services"]
-omit = ["*/tests/*", "*/__init__.py"]
+omit = [
+    "*/tests/*",
+    "*/__init__.py",
+    # Deploy-time uvicorn entry points — exercised only in production by
+    # `python -m <agent>`, not by unit tests.
+    "*/__main__.py",
+]
 
 [tool.coverage.report]
 fail_under = 80

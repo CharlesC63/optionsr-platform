@@ -431,3 +431,134 @@ def test_every_rejection_reason_maps_to_schema_enum() -> None:
     for reason in RejectionReason:
         mapped = reason.to_schema_value()
         assert mapped in valid_schema_enum, f"{reason} → {mapped} not in schema enum"
+
+
+# ---------------------------------------------------------------------------
+# Coverage completion — pre_trade_checks.py gaps
+# ---------------------------------------------------------------------------
+
+
+def test_to_float_int_input_returns_float() -> None:
+    """``_to_float(7)`` must return ``7.0`` — covers line 75."""
+    from risk.pre_trade_checks import _to_float
+
+    assert _to_float(7) == 7.0
+    assert _to_float(7.5) == 7.5
+
+
+def test_to_float_unparseable_returns_default() -> None:
+    """Bad input falls back to default — covers lines 78-79."""
+    from risk.pre_trade_checks import _to_float
+
+    assert _to_float("not-a-number") == 0.0
+    assert _to_float("garbage", default=42.0) == 42.0
+
+
+def test_check_per_name_cap_spxw_underlying_scales_proposed(
+    risk_settings: RiskSettings,
+) -> None:
+    """When the candidate IS an SPX-pair underlying, ``proposed_dollars`` is
+    scaled by ``spx_spy_pair_factor`` — covers line 297."""
+    p = PortfolioState(aum=100_000.0)
+    # 1$ of SPXW → 10$ SPY-equivalent. With cap=5% (5000$), 600$ SPXW (=6000$) trips.
+    result = check_per_name_cap("SPXW", 600.0, p.snapshot(), risk_settings)
+    assert not result.ok
+    assert result.reason == RejectionReason.SPX_SPY_PAIR
+
+
+def test_check_correlation_below_half_cap_passes(
+    risk_settings: RiskSettings,
+) -> None:
+    """If the correlated other-name's exposure is below half the cap, the
+    correlation check still passes even with a high rho — covers branch 444->440."""
+    p = PortfolioState(aum=100_000.0)
+    # Tiny existing exposure: 100$ of QQQ vs cap of 5000$ — well below half_cap.
+    p.reserve_pending(
+        trade_id="t1",
+        signal_id="s",
+        sleeve_id="A",
+        underlying="QQQ",
+        contracts=1,
+        cost_basis=100.0,
+    )
+    correlations = {"AAPL": {"QQQ": 0.99}}
+    # Even a huge proposed_dollars cannot fail because other_used (100) < half_cap (2500).
+    result = check_correlation("AAPL", 50_000.0, correlations, p.snapshot(), risk_settings)
+    assert result.ok
+
+
+def test_run_book_caps_with_overrides(
+    empty_snapshot, risk_settings: RiskSettings
+) -> None:
+    """F-F-01: when global caps are passed, the function builds an effective
+    settings shim — covers lines 505-510."""
+    result = run_book_caps(
+        underlying="AAPL",
+        sleeve_id="A",
+        proposed_dollars=100.0,
+        proposed_delta=0.5,
+        proposed_vega=0.02,
+        snapshot=empty_snapshot,
+        settings=risk_settings,
+        global_per_name_cap_pct=0.10,
+        global_per_day_risk_cap_pct=0.05,
+    )
+    assert result.ok
+
+
+def test_check_buying_power_proposed_over_remaining_separate_path(
+    risk_settings: RiskSettings,
+) -> None:
+    """When utilisation is OK but ``proposed_dollars`` exceeds bp_remaining,
+    the check fails on the ``proposed > remaining`` guard — covers line 257."""
+    p = PortfolioState(aum=100_000.0, total_buying_power=1000.0)
+    p.reserve_pending(
+        trade_id="t1",
+        signal_id="s",
+        sleeve_id="A",
+        underlying="AAPL",
+        contracts=1,
+        cost_basis=900.0,  # bp_used=900, bp_remaining=100
+    )
+    # utilisation = (900 + 50) / 1000 = 0.95 ≤ 0.95 max, but proposed 50 < remaining 100 fails the second check.
+    # Actually need proposed > remaining 100. Use proposed=110.
+    # new_used = 900 + 110 = 1010 > 1000 total → utilisation = 1.01 > 0.95 → fails first.
+    # So we need util_max low enough to skip first guard. Use settings with util_max=1.0
+    settings = risk_settings.model_copy(update={"bp_utilization_max": 1.0})
+    result = check_buying_power(110.0, p.snapshot(), settings)
+    assert not result.ok
+    assert result.reason == RejectionReason.BP_INSUFFICIENT
+
+
+def test_run_book_caps_only_per_name_override(
+    empty_snapshot, risk_settings: RiskSettings
+) -> None:
+    """Only ``global_per_name_cap_pct`` override — covers branch 506->508."""
+    result = run_book_caps(
+        underlying="AAPL",
+        sleeve_id="A",
+        proposed_dollars=100.0,
+        proposed_delta=0.5,
+        proposed_vega=0.02,
+        snapshot=empty_snapshot,
+        settings=risk_settings,
+        global_per_name_cap_pct=0.08,
+    )
+    assert result.ok
+
+
+def test_run_book_caps_only_per_day_override(
+    empty_snapshot, risk_settings: RiskSettings
+) -> None:
+    """Only ``global_per_day_risk_cap_pct`` override — covers branch 508->510."""
+    result = run_book_caps(
+        underlying="AAPL",
+        sleeve_id="A",
+        proposed_dollars=100.0,
+        proposed_delta=0.5,
+        proposed_vega=0.02,
+        snapshot=empty_snapshot,
+        settings=risk_settings,
+        global_per_day_risk_cap_pct=0.04,
+    )
+    assert result.ok
