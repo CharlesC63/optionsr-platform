@@ -12,3 +12,9 @@ hypotheses/  @CharlesC63
 # book-level caps, and the no-trade ledger. Changes require explicit
 # owner approval. (M15 — Master Plan v2 §8.)
 agents/risk/  @CharlesC63
+
+# Phase 7 closure: Monitor Agent owns decay detection, kill criteria,
+# §11.3 risk kills, reconciliation, cemetery, heartbeat watching, and
+# the events.schedule subscriber driving 17:00 ET EOD reconciliation.
+# (M18 — Master Plan v2 §2.7, §8, §11.3.)
+agents/monitor/  @CharlesC63

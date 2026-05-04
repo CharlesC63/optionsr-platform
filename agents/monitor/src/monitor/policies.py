@@ -161,6 +161,37 @@ class MonitorSettings(BaseSettings):
         ge=1,
         description="Trading-day moratorium on signal redeployment after cemetery retirement",
     )
+    # §11.3 risk-kill thresholds
+    live_dd_kill_pct: float = Field(
+        default=20.0,
+        gt=0,
+        description="Live portfolio drawdown % → halve sizing kill (§11.3)",
+    )
+    sleeve_dd_kill_pct: float = Field(
+        default=30.0,
+        gt=0,
+        description="Per-sleeve drawdown % → mute sleeve kill (§11.3)",
+    )
+    regime_accuracy_min_pct: float = Field(
+        default=70.0,
+        gt=0,
+        le=100,
+        description="Rolling regime classifier accuracy floor (§11.3)",
+    )
+    regime_accuracy_window_days: int = Field(
+        default=60,
+        ge=1,
+        description="Rolling window for regime accuracy kill (§11.3)",
+    )
+    sleeve_sharpe_min: float = Field(
+        default=0.3,
+        description="Monthly Sharpe threshold for sleeve-Sharpe kill (§11.3)",
+    )
+    sleeve_sharpe_consecutive_months: int = Field(
+        default=3,
+        ge=1,
+        description="Consecutive bad months before sleeve-Sharpe kill fires (§11.3)",
+    )
     decay_per_sleeve_overrides: dict[str, dict[str, float]] = Field(
         default_factory=dict,
         description=(
