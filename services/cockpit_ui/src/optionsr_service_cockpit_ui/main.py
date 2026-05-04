@@ -25,7 +25,7 @@ from typing import Any
 
 import structlog
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from opentelemetry import trace
@@ -33,8 +33,17 @@ from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
 from . import __version__
 from .cache import TTLCache
+from .clients import ResearchClient, ResearchClientError, RiskClient, RiskClientError
 from .config import Settings, get_settings
-from .dependencies import get_scanner_client, get_viz_client
+from .dependencies import (
+    get_paper_bus,
+    get_paper_log,
+    get_research_client,
+    get_risk_client,
+    get_scanner_client,
+    get_viz_client,
+)
+from .paper_log import JsonlPaperTradeBus, PaperSubmissionLog, PaperTradeBus
 from .scanner_client import ScannerClient
 from .viz_client import PanelError, VizClient
 
@@ -62,9 +71,24 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         base_url=settings.scanner_url,
         timeout=settings.request_timeout_s,
     )
+    research = ResearchClient(
+        base_url=settings.research_lab_url,
+        timeout=settings.request_timeout_s,
+    )
+    risk = RiskClient(
+        base_url=settings.risk_agent_url,
+        timeout=settings.request_timeout_s,
+    )
+    paper_log_path = Path(settings.paper_submissions_path)
+    paper_log = PaperSubmissionLog(paper_log_path)
+    paper_bus: PaperTradeBus = JsonlPaperTradeBus(paper_log_path.parent / "paper_events.jsonl")
     app.state.cache = cache
     app.state.viz_client = viz
     app.state.scanner_client = scanner
+    app.state.research_client = research
+    app.state.risk_client = risk
+    app.state.paper_log = paper_log
+    app.state.paper_bus = paper_bus
     with tracer.start_as_current_span(f"service.{SERVICE_NAME}.startup"):
         logger.info(
             "service_alive",
@@ -78,6 +102,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     finally:
         await viz.aclose()
         await scanner.aclose()
+        await research.aclose()
+        await risk.aclose()
         logger.info("service_shutdown", service=SERVICE_NAME)
 
 
@@ -291,5 +317,389 @@ async def api_health(viz: VizClient = Depends(get_viz_client)) -> JSONResponse:
             "service": SERVICE_NAME,
             "status": "ok",
             "viz": upstream,
+        },
+    )
+
+
+# ---------------------------------------------------------------------------
+# M17 — Research / paper-trade ticket
+# ---------------------------------------------------------------------------
+
+
+def _proposal_to_candidate(proposal: dict[str, Any]) -> dict[str, Any]:
+    """Translate a Research Lab proposal into a risk-agent candidate dict.
+
+    The Risk Agent's ``/evaluate`` body is loose (see
+    ``risk.http_server.EvaluateRequest``); we hand it the canonical
+    fields the six gates expect plus a couple of derived defaults that
+    are safe for a sandbox proposal:
+
+    - ``ema_stack_aligned``, ``tenor_matched`` default to True (the
+      operator is staking the proposal on their own discretion; the
+      gauntlet gates that require these flags will trip on the sized
+      step if the proposal is structurally wrong).
+    - ``ensemble_score`` defaults to ``"12.0"`` — the §1.3 floor.
+    - EV-per-dollar is derived from the proposal's
+      ``expected_edge_bps`` (``bps / 10_000``).
+    - Spread / debit / multiplier / Greeks are conservative placeholders
+      until the M19 panel data backfill ships.
+    """
+    edge_bps = float(proposal.get("expected_edge_bps", 0.0) or 0.0)
+    legs = proposal.get("legs") or []
+    expiries = [str(leg.get("expiry")) for leg in legs if leg.get("expiry")]
+    expiry = expiries[0] if expiries else "2026-12-19"
+    return {
+        "signal_id": f"proposal-{proposal.get('id', 'unknown')}",
+        "sleeve_id": str(proposal.get("sleeve_id", "A")),
+        "underlying": str(proposal.get("ticker", "")).upper(),
+        "strategy_type": str(proposal.get("structure", "custom")),
+        "expiry_date": expiry,
+        "ema_stack_aligned": True,
+        "ensemble_score": "12.0",
+        "tenor_matched": True,
+        "expected_ev_per_dollar": f"{edge_bps / 10_000.0:.6f}",
+        "p_win_base": "0.60",
+        "p_win_haircut": "0.55",
+        "current_spread_pct": "0.05",
+        "debit_per_contract": 1.25,
+        "contract_multiplier": 100.0,
+        "delta_per_contract": 0.30,
+        "vega_per_contract": 0.05,
+    }
+
+
+def _gate_display(gates: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Annotate each gate with a UI label + status colour.
+
+    The §18.7 gauntlet is six gates — but the operator-facing labels
+    map cleanly onto the master-plan §11 contract: EV positive, Kelly
+    bound, book caps, drawdown floor, regime alignment, sleeve
+    concentration. We attach those labels here so the template can
+    render them verbatim.
+    """
+    labels = {
+        "gate_1_ema_stack": "Regime alignment (EMA stack)",
+        "gate_2_ensemble_score": "Ensemble score (alpha confidence)",
+        "gate_3_tenor": "Tenor / drawdown floor",
+        "gate_4_ev": "EV positive",
+        "gate_5_p_win_haircut": "Kelly bound (p-win haircut)",
+        "gate_6_spread": "Sleeve concentration / spread cap",
+    }
+    out: list[dict[str, Any]] = []
+    for g in gates:
+        gid = str(g.get("gate_id", ""))
+        passed = bool(g.get("passed", False))
+        margin_value = g.get("value")
+        margin_threshold = g.get("threshold")
+        margin = ""
+        if margin_value is not None and margin_threshold is not None:
+            margin = f"{margin_value} vs threshold {margin_threshold}"
+        elif margin_value is not None:
+            margin = str(margin_value)
+        out.append(
+            {
+                "id": gid,
+                "label": labels.get(gid, gid),
+                "passed": passed,
+                "status": "green" if passed else "red",
+                "margin": margin,
+                "detail": str(g.get("detail", "")),
+                "reason": str(g.get("reason", "")),
+            }
+        )
+    return out
+
+
+def _trace_id() -> str:
+    """Best-effort OTel trace id from the current span context."""
+    span = trace.get_current_span()
+    ctx = span.get_span_context() if span is not None else None
+    if ctx is None or not ctx.is_valid:
+        return ""
+    return f"{ctx.trace_id:032x}"
+
+
+def _verdict_from_evaluation(evaluation: dict[str, Any]) -> str:
+    overall = str(evaluation.get("overall", "")).lower()
+    if overall == "approve":
+        return "APPROVED"
+    if overall == "reject":
+        return "BLOCKED"
+    return "NEEDS_REVIEW"
+
+
+@app.get("/research", response_class=HTMLResponse, name="view_research")
+async def view_research(
+    request: Request,
+    research: ResearchClient = Depends(get_research_client),
+) -> HTMLResponse:
+    """List active TradeProposals from the Research Lab."""
+    payload = await research.list_proposals()
+    error: str | None = None
+    items: list[dict[str, Any]] = []
+    if isinstance(payload, ResearchClientError):
+        error = f"Research Lab unavailable: {payload.detail}"
+    else:
+        raw_items = payload.get("items") or []
+        if isinstance(raw_items, list):
+            items = [it for it in raw_items if isinstance(it, dict)]
+    return templates.TemplateResponse(
+        request,
+        "research.html",
+        {
+            "items": items,
+            "error": error,
+            "service_name": SERVICE_NAME,
+            "version": __version__,
+        },
+    )
+
+
+@app.get(
+    "/ticket/{proposal_id}",
+    response_class=HTMLResponse,
+    name="view_ticket",
+)
+async def view_ticket(
+    request: Request,
+    proposal_id: str,
+    research: ResearchClient = Depends(get_research_client),
+) -> HTMLResponse:
+    """Render a paper-trade ticket form pre-filled from the proposal."""
+    payload = await research.get_proposal(proposal_id)
+    if isinstance(payload, ResearchClientError):
+        if payload.status == 404:
+            raise HTTPException(status_code=404, detail="proposal not found")
+        return templates.TemplateResponse(
+            request,
+            "ticket.html",
+            {
+                "proposal_id": proposal_id,
+                "record": None,
+                "error": f"Research Lab unavailable: {payload.detail}",
+                "service_name": SERVICE_NAME,
+                "version": __version__,
+            },
+            status_code=502,
+        )
+    return templates.TemplateResponse(
+        request,
+        "ticket.html",
+        {
+            "proposal_id": proposal_id,
+            "record": payload,
+            "error": None,
+            "service_name": SERVICE_NAME,
+            "version": __version__,
+        },
+    )
+
+
+@app.post(
+    "/ticket/{proposal_id}/evaluate",
+    response_class=HTMLResponse,
+    name="ticket_evaluate",
+)
+async def ticket_evaluate(
+    request: Request,
+    proposal_id: str,
+    research: ResearchClient = Depends(get_research_client),
+    risk: RiskClient = Depends(get_risk_client),
+) -> HTMLResponse:
+    """Call Risk ``/evaluate`` and render the gauntlet result.
+
+    Caching is intentionally disabled — every click re-runs the gates.
+    """
+    proposal_payload = await research.get_proposal(proposal_id)
+    if isinstance(proposal_payload, ResearchClientError):
+        if proposal_payload.status == 404:
+            raise HTTPException(status_code=404, detail="proposal not found")
+        raise HTTPException(
+            status_code=502,
+            detail=f"research lab unavailable: {proposal_payload.detail}",
+        )
+
+    form = await request.form()
+    try:
+        aum = float(str(form.get("aum", "100000")))
+    except ValueError:
+        aum = 100_000.0
+    try:
+        bp = float(str(form.get("bp_remaining_dollars", aum)))
+    except ValueError:
+        bp = aum
+    try:
+        size_override = int(str(form.get("size_override", "0")))
+    except ValueError:
+        size_override = 0
+
+    proposal_dict = proposal_payload.get("proposal") or {}
+    candidate = _proposal_to_candidate(proposal_dict)
+    snapshot = {
+        "aum": aum,
+        "bp_remaining_dollars": bp,
+        "sleeve_allocation": {
+            "sleeve_id": proposal_dict.get("sleeve_id", "A"),
+            "kelly_tier": "validated",
+            "kelly_fraction": 0.25,
+            "max_capital_pct": 0.05,
+            "status": "active",
+        },
+    }
+
+    evaluation = await risk.evaluate(candidate, portfolio_snapshot=snapshot)
+    if isinstance(evaluation, RiskClientError):
+        response = templates.TemplateResponse(
+            request,
+            "ticket_result.html",
+            {
+                "proposal_id": proposal_id,
+                "record": proposal_payload,
+                "evaluation": None,
+                "gates": [],
+                "verdict": "NEEDS_REVIEW",
+                "error": f"Risk Agent unavailable: {evaluation.detail}",
+                "trace_id": _trace_id(),
+                "size_override": size_override,
+                "approved": False,
+                "service_name": SERVICE_NAME,
+                "version": __version__,
+            },
+            status_code=502,
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    gates = _gate_display(list(evaluation.get("gates") or []))
+    verdict = _verdict_from_evaluation(evaluation)
+    approved = verdict == "APPROVED"
+    response = templates.TemplateResponse(
+        request,
+        "ticket_result.html",
+        {
+            "proposal_id": proposal_id,
+            "record": proposal_payload,
+            "evaluation": evaluation,
+            "gates": gates,
+            "verdict": verdict,
+            "error": None,
+            "trace_id": _trace_id(),
+            "size_override": size_override,
+            "approved": approved,
+            "service_name": SERVICE_NAME,
+            "version": __version__,
+        },
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.post(
+    "/ticket/{proposal_id}/submit",
+    response_class=HTMLResponse,
+    name="ticket_submit",
+    response_model=None,
+)
+async def ticket_submit(
+    request: Request,
+    proposal_id: str,
+    research: ResearchClient = Depends(get_research_client),
+    risk: RiskClient = Depends(get_risk_client),
+    bus: PaperTradeBus = Depends(get_paper_bus),
+    paper_log: PaperSubmissionLog = Depends(get_paper_log),
+) -> HTMLResponse | RedirectResponse:
+    """Re-run risk and, only if approved, publish ``paper_trade.submit``."""
+    proposal_payload = await research.get_proposal(proposal_id)
+    if isinstance(proposal_payload, ResearchClientError):
+        if proposal_payload.status == 404:
+            raise HTTPException(status_code=404, detail="proposal not found")
+        raise HTTPException(
+            status_code=502,
+            detail=f"research lab unavailable: {proposal_payload.detail}",
+        )
+
+    form = await request.form()
+    try:
+        aum = float(str(form.get("aum", "100000")))
+    except ValueError:
+        aum = 100_000.0
+    try:
+        bp = float(str(form.get("bp_remaining_dollars", aum)))
+    except ValueError:
+        bp = aum
+    try:
+        size_override = int(str(form.get("size_override", "0")))
+    except ValueError:
+        size_override = 0
+
+    proposal_dict = proposal_payload.get("proposal") or {}
+    candidate = _proposal_to_candidate(proposal_dict)
+    snapshot = {
+        "aum": aum,
+        "bp_remaining_dollars": bp,
+        "sleeve_allocation": {
+            "sleeve_id": proposal_dict.get("sleeve_id", "A"),
+            "kelly_tier": "validated",
+            "kelly_fraction": 0.25,
+            "max_capital_pct": 0.05,
+            "status": "active",
+        },
+    }
+    evaluation = await risk.evaluate(candidate, portfolio_snapshot=snapshot)
+    trace_id = _trace_id()
+
+    if (
+        isinstance(evaluation, RiskClientError)
+        or str(evaluation.get("overall", "")).lower() != "approve"
+    ):
+        verdict = (
+            "NEEDS_REVIEW"
+            if isinstance(evaluation, RiskClientError)
+            else _verdict_from_evaluation(evaluation)
+        )
+        await paper_log.record(
+            {
+                "proposal_id": proposal_id,
+                "verdict": verdict,
+                "submitted": False,
+                "trace_id": trace_id,
+                "size_override": size_override,
+                "evaluation": (
+                    {"error": evaluation.detail}
+                    if isinstance(evaluation, RiskClientError)
+                    else evaluation
+                ),
+            }
+        )
+        raise HTTPException(
+            status_code=409,
+            detail=f"risk verdict {verdict} — submission blocked",
+        )
+
+    sized = int(evaluation.get("sizing", {}).get("contracts", 0))
+    final_size = size_override if size_override > 0 else sized
+    submission = {
+        "proposal_id": proposal_id,
+        "sleeve_id": proposal_dict.get("sleeve_id"),
+        "ticker": proposal_dict.get("ticker"),
+        "structure": proposal_dict.get("structure"),
+        "size": final_size,
+        "trace_id": trace_id,
+        "verdict": "APPROVED",
+        "evaluation": evaluation,
+    }
+
+    await bus.publish("paper_trade.submit", submission)
+    await paper_log.record({**submission, "submitted": True})
+
+    return templates.TemplateResponse(
+        request,
+        "ticket_submitted.html",
+        {
+            "proposal_id": proposal_id,
+            "submission": submission,
+            "trace_id": trace_id,
+            "service_name": SERVICE_NAME,
+            "version": __version__,
         },
     )

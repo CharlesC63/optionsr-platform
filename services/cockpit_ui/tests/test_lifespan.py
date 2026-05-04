@@ -16,18 +16,30 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from optionsr_service_cockpit_ui.cache import TTLCache
+from optionsr_service_cockpit_ui.clients import ResearchClient, RiskClient
 from optionsr_service_cockpit_ui.config import Settings, get_settings
 from optionsr_service_cockpit_ui.dependencies import (
+    get_paper_bus,
+    get_paper_log,
+    get_research_client,
+    get_risk_client,
     get_scanner_client,
     get_viz_client,
 )
 from optionsr_service_cockpit_ui.main import app
+from optionsr_service_cockpit_ui.paper_log import (
+    JsonlPaperTradeBus,
+    PaperSubmissionLog,
+)
 from optionsr_service_cockpit_ui.scanner_client import ScannerClient
 from optionsr_service_cockpit_ui.viz_client import VizClient
 
 _ENV_KEYS = (
     "VISUALIZATION_SPOTGAMMA_URL",
     "SCANNER_OPTIONSR_URL",
+    "RESEARCH_LAB_URL",
+    "RISK_AGENT_URL",
+    "COCKPIT_PAPER_SUBMISSIONS_PATH",
     "COCKPIT_HTTP_TIMEOUT_S",
     "COCKPIT_CACHE_TTL_S",
     "COCKPIT_CACHE_MAX_ENTRIES",
@@ -157,3 +169,64 @@ def test_env_isolation_smoke() -> None:
     get_settings.cache_clear()
     settings = get_settings()
     assert settings.visualization_url == "http://localhost:8001"
+
+
+# ---------------------------------------------------------------------------
+# M17 — research / risk / paper bus / paper log lifespan wiring
+# ---------------------------------------------------------------------------
+
+
+def test_lifespan_attaches_research_and_risk_clients(
+    monkeypatch: pytest.MonkeyPatch, tmp_path
+) -> None:
+    monkeypatch.setenv("RESEARCH_LAB_URL", "http://research.lifespan.test")
+    monkeypatch.setenv("RISK_AGENT_URL", "http://risk.lifespan.test")
+    monkeypatch.setenv(
+        "COCKPIT_PAPER_SUBMISSIONS_PATH",
+        str(tmp_path / "sub.jsonl"),
+    )
+    with TestClient(app) as tc:
+        tc.get("/health")
+        research = app.state.research_client
+        risk = app.state.risk_client
+        bus = app.state.paper_bus
+        log = app.state.paper_log
+        assert isinstance(research, ResearchClient)
+        assert isinstance(risk, RiskClient)
+        assert isinstance(bus, JsonlPaperTradeBus)
+        assert isinstance(log, PaperSubmissionLog)
+        assert research.base_url == "http://research.lifespan.test"
+        assert risk.base_url == "http://risk.lifespan.test"
+        assert log.path == tmp_path / "sub.jsonl"
+
+
+def test_real_research_client_reachable_via_dependency() -> None:
+    with TestClient(app) as tc:
+        tc.get("/health")
+        request = type("R", (), {"app": app})()
+        client = get_research_client(request)  # type: ignore[arg-type]
+        assert isinstance(client, ResearchClient)
+
+
+def test_real_risk_client_reachable_via_dependency() -> None:
+    with TestClient(app) as tc:
+        tc.get("/health")
+        request = type("R", (), {"app": app})()
+        client = get_risk_client(request)  # type: ignore[arg-type]
+        assert isinstance(client, RiskClient)
+
+
+def test_real_paper_bus_reachable_via_dependency() -> None:
+    with TestClient(app) as tc:
+        tc.get("/health")
+        request = type("R", (), {"app": app})()
+        bus = get_paper_bus(request)  # type: ignore[arg-type]
+        assert isinstance(bus, JsonlPaperTradeBus)
+
+
+def test_real_paper_log_reachable_via_dependency() -> None:
+    with TestClient(app) as tc:
+        tc.get("/health")
+        request = type("R", (), {"app": app})()
+        log = get_paper_log(request)  # type: ignore[arg-type]
+        assert isinstance(log, PaperSubmissionLog)

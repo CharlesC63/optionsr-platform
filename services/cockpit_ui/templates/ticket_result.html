@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+
+{% block title %}Ticket result · {{ proposal_id }} · OptionsR Cockpit{% endblock %}
+
+{% block content %}
+<div class="view view--ticket-result">
+  <h1 class="view__title">Risk Verdict</h1>
+  <p class="view__sub">proposal <code>{{ proposal_id }}</code>
+    {% if trace_id %}· trace <code>{{ trace_id }}</code>{% endif %}
+  </p>
+
+  <section class="panel panel--verdict panel--verdict-{{ verdict|lower }}">
+    <h2 class="panel__title">
+      {% if verdict == "APPROVED" %}✓ APPROVED
+      {% elif verdict == "BLOCKED" %}○ BLOCKED
+      {% else %}◐ NEEDS_REVIEW{% endif %}
+    </h2>
+    {% if error %}
+      <p class="callout__detail">{{ error }}</p>
+    {% elif evaluation %}
+      <p class="panel__body">overall: <code>{{ evaluation.overall }}</code></p>
+    {% endif %}
+  </section>
+
+  {% if gates %}
+    <section class="panel panel--gates">
+      <h2 class="panel__title">Six §18.7 Gates</h2>
+      <ul class="gate-list">
+        {% for g in gates %}
+          <li class="gate gate--{{ g.status }}">
+            <span class="gate__mark">{% if g.passed %}✓{% else %}○{% endif %}</span>
+            <span class="gate__label">{{ g.label }}</span>
+            <span class="gate__id"><code>{{ g.id }}</code></span>
+            {% if g.margin %}<span class="gate__margin">{{ g.margin }}</span>{% endif %}
+            {% if g.detail %}<span class="gate__detail">{{ g.detail }}</span>{% endif %}
+            {% if g.reason %}<span class="gate__reason">{{ g.reason }}</span>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    </section>
+  {% endif %}
+
+  {% if evaluation and evaluation.sizing %}
+    {% set sz = evaluation.sizing %}
+    <section class="panel panel--sizing">
+      <h2 class="panel__title">Kelly Ladder — Ratchet Card</h2>
+      <dl class="kv-grid">
+        <dt>tier</dt><dd>{{ sz.tier }}</dd>
+        <dt>contracts</dt><dd>{{ sz.contracts }}</dd>
+        <dt>Kelly fraction</dt><dd>{{ sz.kelly_fraction }}</dd>
+        <dt>sizing scalar applied</dt><dd>{{ sz.sizing_scalar_applied }}</dd>
+        <dt>notional ($)</dt><dd>{{ sz.notional_dollars }}</dd>
+        <dt>capped by</dt><dd>{{ sz.capped_by or '--' }}</dd>
+      </dl>
+      {% if sz.rationale %}<p class="panel__body">{{ sz.rationale }}</p>{% endif %}
+    </section>
+  {% endif %}
+
+  {% if evaluation and evaluation.book_caps %}
+    {% set bc = evaluation.book_caps %}
+    <section class="panel panel--bookcaps">
+      <h2 class="panel__title">Book Caps Remaining</h2>
+      <dl class="kv-grid">
+        <dt>per-name</dt><dd>{{ bc.per_name_remaining }}</dd>
+        <dt>per-sleeve</dt><dd>{{ bc.per_sleeve_remaining }}</dd>
+        <dt>per-day</dt><dd>{{ bc.per_day_remaining }}</dd>
+        <dt>vega</dt><dd>{{ bc.vega_remaining }}</dd>
+      </dl>
+    </section>
+  {% endif %}
+
+  <section class="panel panel--actions">
+    {% if approved %}
+      <form method="post" action="{{ url_for('ticket_submit', proposal_id=proposal_id) }}" class="cockpit-form">
+        <input type="hidden" name="aum" value="100000" />
+        <input type="hidden" name="bp_remaining_dollars" value="100000" />
+        <input type="hidden" name="size_override" value="{{ size_override or 0 }}" />
+        <button type="submit" class="cockpit-btn cockpit-btn--primary">Submit (Paper)</button>
+      </form>
+    {% else %}
+      <p class="muted">Submission blocked — verdict must be APPROVED to publish a paper trade.</p>
+    {% endif %}
+    <a class="cockpit-link" href="{{ url_for('view_ticket', proposal_id=proposal_id) }}">&lsaquo; back to ticket</a>
+  </section>
+</div>
+{% endblock %}

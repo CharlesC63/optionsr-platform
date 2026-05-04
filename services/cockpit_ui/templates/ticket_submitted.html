@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block title %}Submitted · {{ proposal_id }} · OptionsR Cockpit{% endblock %}
+
+{% block content %}
+<div class="view view--ticket-submitted">
+  <h1 class="view__title">✓ Paper Trade Submitted</h1>
+  <p class="view__sub">proposal <code>{{ proposal_id }}</code>
+    {% if trace_id %}· trace <code>{{ trace_id }}</code>{% endif %}
+  </p>
+
+  <section class="panel panel--submission">
+    <h2 class="panel__title">Submission</h2>
+    <dl class="kv-grid">
+      <dt>verdict</dt><dd>{{ submission.verdict }}</dd>
+      <dt>ticker</dt><dd>{{ submission.ticker }}</dd>
+      <dt>structure</dt><dd>{{ submission.structure }}</dd>
+      <dt>sleeve</dt><dd>{{ submission.sleeve_id }}</dd>
+      <dt>size (contracts)</dt><dd>{{ submission.size }}</dd>
+    </dl>
+    <p class="panel__body">Event <code>paper_trade.submit</code> published to the paper bus and persisted to the submission log. Awaiting M22 paper-trade window for fills.</p>
+  </section>
+
+  <section class="panel panel--actions">
+    <a class="cockpit-link" href="{{ url_for('view_research') }}">&lsaquo; back to Research Lab</a>
+  </section>
+</div>
+{% endblock %}

@@ -284,3 +284,6 @@ services/cockpit_ui/node_modules/
 services/cockpit_ui/out/
 services/cockpit_ui/.turbo/
 services/cockpit_ui/next-env.d.ts
+
+# Runtime data written by services (research_lab JSONL store, cockpit paper-trade log)
+/data/
