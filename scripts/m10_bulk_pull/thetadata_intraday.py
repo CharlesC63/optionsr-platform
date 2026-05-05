@@ -5,8 +5,19 @@ generate hundreds of MB per trading day. We restrict expiries to <= 90 DTE
 and strikes to +/- 15% of underlying close, which captures the working set
 that signal research actually consumes (front-month gamma + skew).
 
+The v3 strategy is to drive intraday I/O through the bulk
+``/v3/option/history/greeks/all`` endpoint at ``interval=1m``. One request
+returns every strike in the chain × every minute bar × the full greeks
+panel (delta, gamma, theta, vega, rho, vanna, charm, vomma, speed, zomma,
+color, ultima, implied_vol, …) plus bid/ask/bid_size/ask_size — for one
+expiration on one date. Per-strike ``option_quote_minute`` /
+``option_trade_minute`` calls would be ~5K requests per (ticker, day);
+greeks/all collapses that to one call per active expiration.
+
 Output: ``chains_intraday/{ticker}/{YYYY-MM-DD}.parquet`` (one file per
-day) with snappy compression and a flat schema.
+day) with snappy compression and a flat schema. ``last`` and ``volume``
+are not surfaced by greeks/all and are left null; downstream consumers
+that need trade prints can backfill via ``option_trade``.
 """
 
 from __future__ import annotations
@@ -31,6 +42,8 @@ _OUTPUT_COLS = [
     "timestamp", "ticker", "expiration", "strike", "right",
     "bid", "ask", "bid_size", "ask_size", "last", "volume",
 ]
+
+_INTRADAY_GREEKS_INTERVAL = "1m"
 
 
 def pull_ticker_day(
@@ -67,26 +80,14 @@ def pull_ticker_day(
         if e >= d and (e - d).days <= INTRADAY_MAX_DTE_DAYS
     ]
 
+    lo = u_close * (1 - INTRADAY_STRIKE_WINDOW_PCT)
+    hi = u_close * (1 + INTRADAY_STRIKE_WINDOW_PCT)
+
     rows: list[pd.DataFrame] = []
     for exp in expirations:
-        try:
-            strikes = client.list_strikes(ticker, exp)
-        except Exception as e:  # noqa: BLE001
-            log.warning(
-                "list_strikes failed",
-                extra={"ctx": {"ticker": ticker, "exp": exp.isoformat(), "err": repr(e)}},
-            )
-            continue
-
-        lo = u_close * (1 - INTRADAY_STRIKE_WINDOW_PCT)
-        hi = u_close * (1 + INTRADAY_STRIKE_WINDOW_PCT)
-        in_window = [k for k in strikes if lo <= k <= hi]
-
-        for strike in in_window:
-            for right in ("C", "P"):
-                contract_rows = _pull_contract_day(client, ticker, exp, strike, right, d)
-                if contract_rows is not None and not contract_rows.empty:
-                    rows.append(contract_rows)
+        frame = _pull_chain_minute(client, ticker, exp, d, lo, hi)
+        if frame is not None and not frame.empty:
+            rows.append(frame)
 
     if not rows:
         return 0
@@ -99,49 +100,73 @@ def pull_ticker_day(
     return len(df)
 
 
-def _pull_contract_day(
+def _pull_chain_minute(
     client: ThetaDataClient,
     ticker: str,
     exp: date,
-    strike: float,
-    right: str,
     d: date,
+    lo: float,
+    hi: float,
 ) -> pd.DataFrame | None:
+    """Pull one (expiration, day) minute panel via ``greeks/all``.
+
+    Returns a DataFrame with one row per (strike, right, minute bar) in
+    the strike window, projected to ``_OUTPUT_COLS``. ``last`` / ``volume``
+    are not surfaced by greeks/all and remain null.
+    """
     try:
-        quotes = client.option_quote_minute(ticker, exp, strike, right, d)
-        trades = client.option_trade_minute(ticker, exp, strike, right, d)
+        panel = client.option_greeks_all(
+            symbol=ticker,
+            expiration=exp,
+            date_=d,
+            interval=_INTRADAY_GREEKS_INTERVAL,
+        )
     except Exception as e:  # noqa: BLE001
         log.debug(
-            "intraday contract skipped",
+            "greeks_all (1m) skipped",
             extra={
                 "ctx": {
-                    "ticker": ticker, "exp": exp.isoformat(), "strike": strike,
-                    "right": right, "err": repr(e),
+                    "ticker": ticker,
+                    "exp": exp.isoformat(),
+                    "date": d.isoformat(),
+                    "err": repr(e),
                 }
             },
         )
         return None
-    if quotes.empty:
+
+    if panel.empty or "strike" not in panel.columns or "right" not in panel.columns:
         return None
 
-    df = quotes.copy()
-    if not trades.empty:
-        df = df.merge(
-            trades[["ms_of_day", "price", "size"]].rename(
-                columns={"price": "last", "size": "volume"}
-            ),
-            on="ms_of_day",
-            how="left",
-        )
-    df["ticker"] = ticker
-    df["expiration"] = exp
-    df["strike"] = float(strike)
-    df["right"] = right
+    df = panel.copy()
+    df["strike_f"] = pd.to_numeric(df["strike"], errors="coerce")
+    df = df[(df["strike_f"] >= lo) & (df["strike_f"] <= hi)]
+    if df.empty:
+        return None
 
-    if "ms_of_day" in df.columns:
-        # ms_of_day is millis since UTC midnight on `d`; convert to a UTC ts.
-        df["timestamp"] = pd.to_datetime(d) + pd.to_timedelta(df["ms_of_day"], unit="ms")
-    return df.reindex(columns=_OUTPUT_COLS)
+    if "timestamp" in df.columns:
+        ts = pd.to_datetime(df["timestamp"], errors="coerce", utc=True)
+    else:
+        ts = pd.Series([pd.NaT] * len(df))
+
+    out = pd.DataFrame(
+        {
+            "timestamp": ts.values,
+            "ticker": ticker,
+            "expiration": exp,
+            "strike": df["strike_f"].astype(float).values,
+            "right": df["right"].astype(str).str.lower().values,
+            "bid": pd.to_numeric(df.get("bid"), errors="coerce").values,
+            "ask": pd.to_numeric(df.get("ask"), errors="coerce").values,
+            "bid_size": pd.to_numeric(df.get("bid_size"), errors="coerce").values
+                if "bid_size" in df.columns else None,
+            "ask_size": pd.to_numeric(df.get("ask_size"), errors="coerce").values
+                if "ask_size" in df.columns else None,
+            "last": None,
+            "volume": None,
+        }
+    )
+    return out.reindex(columns=_OUTPUT_COLS)
 
 
 __all__ = ["pull_ticker_day"]
