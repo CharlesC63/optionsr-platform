@@ -5,14 +5,23 @@ REST API rooted at ``/v3``. The path layout is asset-first
 (``/v3/{asset}/{action}/{type}``) and parameter names follow the v3
 convention: ``symbol`` instead of ``root``, ``expiration`` instead of
 ``exp``, dollar-denominated strikes (``220.000``) instead of milli-dollar
-ints, lowercase ``call``/``put`` rights, and ``interval=1m|5m|10m|1h``
-instead of milliseconds.
+ints, uppercase ``CALL``/``PUT`` rights on the wire (we accept any case
+from callers and normalize), and ``interval=1m|5m|10m|1h`` instead of
+milliseconds.
 
-The bulk fetcher we lean on is ``/v3/option/history/greeks/all``: a single
-request returns *every* strike × *every* intraday bar × the full greeks
-panel for one expiration on one date. Backfill goes from ~80M requests
-(per-strike, per-bar, per-greek) to ~80K — the orchestrator drives
-intraday I/O through this endpoint.
+Two bulk fetchers anchor backfill:
+
+  - ``/v3/option/history/greeks/eod`` — the **canonical daily panel**
+    fetcher. One request returns *every strike × every day in [start,
+    end] × full greeks panel + OHLCV + NBBO size/exchange/condition* for
+    one expiration. Curl-proven 1.2s/day or 8.9s/5-days for liquid
+    front-month chains. This is the workhorse for ~25K total backfill
+    calls (LOCK-38).
+  - ``/v3/option/history/greeks/all`` — intraday bars (every strike ×
+    every bar × greeks). Curl-proven 50-100s/call for liquid chains and
+    **server hangs with 0 bytes if any strike-filter param is set**
+    (LOCK-37). Reserved for the top-5 names under
+    ``--include-intraday`` only.
 
 Error handling follows the v3 status-code contract:
 
@@ -27,6 +36,9 @@ Error handling follows the v3 status-code contract:
     empty DataFrame so callers can short-circuit.
 
 Concurrency cap is 8 (matches the terminal's ``Max concurrent requests``).
+The default per-request timeout is 300s — greeks/all server time can run
+50-100s for liquid chains, so a 60s default produced spurious tenacity
+retries (LOCK-35).
 """
 
 from __future__ import annotations
@@ -53,7 +65,10 @@ log = get_logger(__name__)
 
 # v3 defaults — local terminal binds to 25503, not 25510.
 THETADATA_V3_BASE_URL: str = "http://127.0.0.1:25503"
-THETADATA_V3_TIMEOUT_S: float = 60.0
+# Bumped from 60s → 300s after curl proved greeks/all server time runs
+# 50-100s for liquid chains. A 60s ceiling produced spurious retries
+# (LOCK-35).
+THETADATA_V3_TIMEOUT_S: float = 300.0
 THETADATA_V3_MAX_RETRIES: int = 4
 THETADATA_V3_MAX_CONCURRENCY: int = 8
 
@@ -92,12 +107,17 @@ def _fmt_strike(strike: float) -> str:
 
 
 def _fmt_right(right: str) -> str:
-    """Accept C/P/CALL/PUT/call/put; emit lowercase ``call``/``put``."""
-    r = right.strip().lower()
-    if r in ("c", "call"):
-        return "call"
-    if r in ("p", "put"):
-        return "put"
+    """Accept C/P/CALL/PUT/call/put; emit uppercase ``CALL``/``PUT``.
+
+    Curl-proven that v3 returns rights as uppercase and accepts uppercase
+    on the wire; we normalize at this boundary so downstream code can
+    rely on a single canonical form.
+    """
+    r = right.strip().upper()
+    if r in ("C", "CALL"):
+        return "CALL"
+    if r in ("P", "PUT"):
+        return "PUT"
     raise ValueError(f"unrecognized right: {right!r}")
 
 
@@ -158,6 +178,14 @@ def _parse_expiration_cell(v: Any) -> date | None:
         except ValueError:
             continue
     return None
+
+
+# Param keys that the v3 server mishandles on /greeks/all (curl-proven to
+# hang the request with a 0-byte response). Stripped defensively at the
+# wrapper boundary so callers can't accidentally re-introduce them.
+_GREEKS_ALL_FORBIDDEN_PARAMS = frozenset(
+    {"start_strike", "end_strike", "strike_low", "strike_high"}
+)
 
 
 class ThetaDataClient:
@@ -316,29 +344,37 @@ class ThetaDataClient:
         self,
         symbol: str,
         expiration: date,
-        strike: float,
-        right: str,
         start_date: date,
         end_date: date,
     ) -> pd.DataFrame:
-        """EOD greeks for one contract over a date range.
+        """Bulk daily greeks panel for one expiration over a date range.
 
         Endpoint: ``GET /v3/option/history/greeks/eod``.
+
+        Returns a DataFrame with one row per (strike × right × date) for
+        every listed strike on this expiration, including the full greeks
+        panel + OHLCV + NBBO size/exchange/condition columns. Schema is
+        strictly richer than ``greeks/all`` (LOCK-38).
+
+        Curl-proven 1.2s/day single-day or 8.9s/5-days bulk for liquid
+        front-month chains. This is the canonical workhorse for daily
+        backfill — call once per (symbol, expiration) over the whole
+        window rather than per-day.
+
+        Empty body → empty DataFrame.
         """
         return self._get_csv(
             "/v3/option/history/greeks/eod",
             {
                 "symbol": symbol,
                 "expiration": _ymd(expiration),
-                "strike": _fmt_strike(strike),
-                "right": _fmt_right(right),
                 "start_date": _ymd(start_date),
                 "end_date": _ymd(end_date),
             },
         )
 
     # ------------------------------------------------------------------
-    # History — intraday (PRIMARY: greeks/all bulk fetcher)
+    # History — intraday (greeks/all bulk fetcher, top-5 only)
     # ------------------------------------------------------------------
 
     def option_greeks_all(
@@ -359,17 +395,28 @@ class ThetaDataClient:
         Empty body → empty DataFrame.
 
         ``interval`` must be one of ``1m`` / ``5m`` / ``10m`` / ``1h``.
+
+        .. warning::
+
+            **Server hangs (0-byte response, 60s timeout) if any
+            strike-filter param is set on this endpoint.** Curl-proven
+            for ``start_strike``, ``end_strike``, ``strike_low``,
+            ``strike_high`` (LOCK-37). This wrapper strips those keys
+            defensively even if a caller tries to inject them. Filter on
+            the client side after the fetch instead.
         """
         _validate_interval(interval)
-        return self._get_csv(
-            "/v3/option/history/greeks/all",
-            {
-                "symbol": symbol,
-                "expiration": _ymd(expiration),
-                "date": _ymd(date_),
-                "interval": interval,
-            },
+        # Defensive filter: even if a downstream caller mistakenly tried
+        # to inject strike bounds via **kwargs in the future, this method
+        # signature does not accept them, and we additionally guarantee
+        # via _build_greeks_all_params() that they are never sent.
+        params = _build_greeks_all_params(
+            symbol=symbol,
+            expiration=expiration,
+            date_=date_,
+            interval=interval,
         )
+        return self._get_csv("/v3/option/history/greeks/all", params)
 
     def option_intraday_quote(
         self,
@@ -465,6 +512,32 @@ def _validate_interval(interval: str) -> None:
         raise ValueError(
             f"interval must be one of 1m / 5m / 10m / 1h, got {interval!r}"
         )
+
+
+def _build_greeks_all_params(
+    *,
+    symbol: str,
+    expiration: date,
+    date_: date,
+    interval: str,
+) -> dict[str, Any]:
+    """Build the parameter dict for ``/v3/option/history/greeks/all``.
+
+    Strike-filter keys are explicitly absent (LOCK-37). Centralizing the
+    builder lets us assert in tests that the wrapper never emits them.
+    """
+    params: dict[str, Any] = {
+        "symbol": symbol,
+        "expiration": _ymd(expiration),
+        "date": _ymd(date_),
+        "interval": interval,
+    }
+    # Belt-and-suspenders: drop any forbidden keys that might creep in
+    # via future refactors. The current signature does not accept them,
+    # but this guarantees the contract at the wrapper boundary.
+    for k in _GREEKS_ALL_FORBIDDEN_PARAMS:
+        params.pop(k, None)
+    return params
 
 
 __all__ = [

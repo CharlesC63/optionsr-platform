@@ -1,22 +1,22 @@
 """ThetaData EOD chains pull (one ticker, one year).
 
-The v3 strategy is to drive every per-day fetch through the bulk
-``/v3/option/history/greeks/all`` endpoint instead of per-contract
-``option_eod`` + ``option_greeks`` calls. One request returns every strike
-in the chain × every intraday bar × the full greeks panel (delta, gamma,
-theta, vega, rho, vanna, charm, vomma, speed, zomma, color, ultima,
-implied_vol, …) plus bid/ask and the underlying spot at each bar — for one
-expiration on one date. Collapsing all the strike-level fan-out into a
-single call drives the request budget from O(80M) to O(100K).
+The v3 strategy after the LOCK-38 pivot is to drive every per-day fetch
+through the bulk ``/v3/option/history/greeks/eod`` endpoint. One request
+per (ticker, expiration) returns *every strike × every day in [start,
+end]* with the full greeks panel + OHLCV + NBBO size/exchange/condition.
+Curl-proven 1.2s/day single-day or 8.9s/5-days bulk for liquid
+front-month chains. Schema is strictly richer than the older
+``greeks/all`` path.
 
-Per-day flow:
+Per-year flow:
 
   1. Fetch underlying EOD bars for the year (one call → ``stock_eod``).
   2. List all expirations (one call → ``list_expirations``).
-  3. For each (trading_day, expiration <= EOD_MAX_DTE_DAYS) bucket, call
-     ``option_greeks_all(date_=trading_day, interval='1h')`` once. Take the
-     last bar of the day per (strike, right) — that is the EOD snapshot.
-  4. Filter to strikes within ``EOD_STRIKE_WINDOW_PCT`` of underlying close.
+  3. For each expiration with ``DTE <= EOD_MAX_DTE_DAYS`` against the
+     window, call ``option_greeks_eod(symbol, expiration, start_date,
+     end_date)`` ONCE for the whole window.
+  4. Filter to strikes within ``EOD_STRIKE_WINDOW_PCT`` of each day's
+     underlying close.
 
 Rows are accumulated in memory and flushed once per calendar month to
 ``chains_eod/{ticker}/{year}/{MM}.parquet`` with snappy compression. The
@@ -24,8 +24,10 @@ flat output schema is preserved so downstream readers do not need a
 custom decoder.
 
 Dry-run (``--dry-run``) plans the work without making any HTTP calls and
-prints the total request count plus the first 10 planned URLs — used to
-sanity-check the v2 → v3 migration delta.
+prints the total request count plus the first 10 planned URLs. Note that
+the planner now emits **one greeks/eod URL per (symbol, expiration)**
+covering the full window, not one per (symbol, expiration, day) — the
+total request count drops by ~250x for a one-year window.
 """
 
 from __future__ import annotations
@@ -48,8 +50,6 @@ from .pull_state import PullState, WorkUnit
 from .thetadata_client import (
     THETADATA_V3_BASE_URL,
     ThetaDataClient,
-    _fmt_right,
-    _fmt_strike,
     _ymd,
 )
 from .universe import FULL_UNIVERSE
@@ -64,11 +64,6 @@ _OUTPUT_COLS = [
     "delta", "gamma", "theta", "vega", "rho", "iv",
     "underlying_close",
 ]
-
-# greeks/all interval used for the EOD pull. 1h gives us 7 bars per RTH
-# session — the last bar is our EOD snapshot. Smaller intervals would buy
-# nothing here and add payload size.
-_EOD_GREEKS_INTERVAL = "1h"
 
 
 def pull_ticker_year(
@@ -110,55 +105,57 @@ def _pull_year_rows(ticker: str, year: int, client: ThetaDataClient) -> pd.DataF
 
     all_expirations = client.list_expirations(ticker)
 
-    out: list[pd.DataFrame] = []
-    for d in days:
-        u_close = underlying_by_day.get(d)
-        if u_close is None or u_close <= 0:
-            continue
+    # Active expirations are those that overlap *any* trading day in the
+    # window with DTE <= EOD_MAX_DTE_DAYS. A single greeks/eod call per
+    # expiration covers the whole window.
+    active_exps = [
+        e for e in all_expirations
+        if e >= y_start and any((e - d).days <= EOD_MAX_DTE_DAYS for d in days if e >= d)
+    ]
 
-        active = [
-            e for e in all_expirations
-            if e >= d and (e - d).days <= EOD_MAX_DTE_DAYS
-        ]
-        for exp in active:
-            frame = _pull_chain_for_day(
-                client, ticker, exp, d, u_close
-            )
-            if frame is not None and not frame.empty:
-                out.append(frame)
+    out: list[pd.DataFrame] = []
+    for exp in active_exps:
+        frame = _pull_chain_for_range(
+            client, ticker, exp, y_start, y_end, underlying_by_day
+        )
+        if frame is not None and not frame.empty:
+            out.append(frame)
 
     if not out:
         return pd.DataFrame(columns=_OUTPUT_COLS)
     return pd.concat(out, ignore_index=True).reindex(columns=_OUTPUT_COLS)
 
 
-def _pull_chain_for_day(
+def _pull_chain_for_range(
     client: ThetaDataClient,
     ticker: str,
     expiration: date,
-    d: date,
-    u_close: float,
+    start_date: date,
+    end_date: date,
+    underlying_by_day: dict[date, float],
 ) -> pd.DataFrame | None:
-    """Pull one (expiration, day) chain via ``greeks/all`` and shape it.
+    """Pull one expiration's daily panel via ``greeks/eod`` and shape it.
 
-    Returns a DataFrame with one row per (strike, right) — the last bar of
-    the day's greeks/all panel — already filtered to the strike window.
+    One call returns every strike × both rights × every day in [start,
+    end] for this expiration. We then filter per-day to the strike window
+    around that day's underlying close and project to ``_OUTPUT_COLS``.
     """
     try:
-        panel = client.option_greeks_all(
+        panel = client.option_greeks_eod(
             symbol=ticker,
             expiration=expiration,
-            date_=d,
-            interval=_EOD_GREEKS_INTERVAL,
+            start_date=start_date,
+            end_date=end_date,
         )
     except Exception as e:  # noqa: BLE001
         log.debug(
-            "greeks_all skipped",
+            "greeks_eod skipped",
             extra={
                 "ctx": {
                     "ticker": ticker,
                     "expiration": expiration.isoformat(),
-                    "date": d.isoformat(),
+                    "start_date": start_date.isoformat(),
+                    "end_date": end_date.isoformat(),
                     "err": repr(e),
                 }
             },
@@ -167,68 +164,95 @@ def _pull_chain_for_day(
 
     if panel.empty:
         return None
-
-    return _shape_chain_panel(panel, ticker, expiration, d, u_close)
+    return _shape_chain_panel(panel, ticker, expiration, underlying_by_day)
 
 
 def _shape_chain_panel(
     panel: pd.DataFrame,
     ticker: str,
     expiration: date,
-    d: date,
-    u_close: float,
+    underlying_by_day: dict[date, float],
 ) -> pd.DataFrame:
-    """Take the last-of-day bar per (strike, right) and project to _OUTPUT_COLS."""
+    """Project a greeks/eod panel to ``_OUTPUT_COLS``.
+
+    greeks/eod rows are already one-per (strike, right, date), so no
+    last-bar collapse is needed. We just normalize the date column,
+    attach the underlying close, and apply the per-day strike window.
+    """
     if "strike" not in panel.columns or "right" not in panel.columns:
         return pd.DataFrame(columns=_OUTPUT_COLS)
 
     df = panel.copy()
-    if "timestamp" in df.columns:
-        df["timestamp"] = pd.to_datetime(df["timestamp"], errors="coerce", utc=True)
-        df = df.sort_values("timestamp")
-    last = df.groupby(["strike", "right"], as_index=False).tail(1)
-
-    lo = u_close * (1 - EOD_STRIKE_WINDOW_PCT)
-    hi = u_close * (1 + EOD_STRIKE_WINDOW_PCT)
-    last = last[(last["strike"].astype(float) >= lo) & (last["strike"].astype(float) <= hi)]
-
-    if last.empty:
+    # Normalize the per-row date column (greeks/eod can emit ``date`` or
+    # ``trade_date`` depending on the v3 build).
+    date_col = next(
+        (c for c in ("date", "trade_date", "session_date") if c in df.columns),
+        None,
+    )
+    if date_col is None:
+        return pd.DataFrame(columns=_OUTPUT_COLS)
+    df["_date"] = [_coerce_date(v) for v in df[date_col].tolist()]
+    df = df[df["_date"].notna()]
+    if df.empty:
         return pd.DataFrame(columns=_OUTPUT_COLS)
 
-    rows = []
-    for _, r in last.iterrows():
-        rows.append(
-            {
-                "date": d,
-                "ticker": ticker,
-                "expiration": expiration,
-                "strike": _f(r.get("strike")),
-                "right": str(r.get("right", "")).lower(),
-                # greeks/all does not surface OHLC; downstream consumers
-                # rely on close/bid/ask. Fill OHLC with NaN.
-                "open": None,
-                "high": None,
-                "low": None,
-                "close": _f(r.get("ask"))  # last-bar mid (bid+ask)/2
-                         if r.get("bid") is not None and r.get("ask") is not None
-                         else None,
-                "volume": None,
-                "oi": None,
-                "bid": _f(r.get("bid")),
-                "ask": _f(r.get("ask")),
-                "delta": _f(r.get("delta")),
-                "gamma": _f(r.get("gamma")),
-                "theta": _f(r.get("theta")),
-                "vega": _f(r.get("vega")),
-                "rho": _f(r.get("rho")),
-                "iv": _f(r.get("implied_vol", r.get("iv"))),
-                "underlying_close": float(u_close),
-            }
-        )
-    out = pd.DataFrame(rows)
-    # Refine close to mid-of-(bid,ask) where both are present.
-    mask = out["bid"].notna() & out["ask"].notna()
-    out.loc[mask, "close"] = (out.loc[mask, "bid"] + out.loc[mask, "ask"]) / 2.0
+    df["_strike_f"] = pd.to_numeric(df["strike"], errors="coerce")
+    df["_underlying_close"] = df["_date"].map(underlying_by_day)
+    df = df[df["_underlying_close"].notna() & (df["_underlying_close"] > 0)]
+    if df.empty:
+        return pd.DataFrame(columns=_OUTPUT_COLS)
+
+    lo = df["_underlying_close"] * (1 - EOD_STRIKE_WINDOW_PCT)
+    hi = df["_underlying_close"] * (1 + EOD_STRIKE_WINDOW_PCT)
+    df = df[(df["_strike_f"] >= lo) & (df["_strike_f"] <= hi)]
+    if df.empty:
+        return pd.DataFrame(columns=_OUTPUT_COLS)
+
+    iv_series = (
+        df.get("implied_vol")
+        if "implied_vol" in df.columns
+        else df.get("iv")
+    )
+
+    out = pd.DataFrame(
+        {
+            "date": df["_date"].values,
+            "ticker": ticker,
+            "expiration": expiration,
+            "strike": df["_strike_f"].astype(float).values,
+            "right": df["right"].astype(str).str.upper().values,
+            "open": pd.to_numeric(df.get("open"), errors="coerce").values
+                if "open" in df.columns else None,
+            "high": pd.to_numeric(df.get("high"), errors="coerce").values
+                if "high" in df.columns else None,
+            "low": pd.to_numeric(df.get("low"), errors="coerce").values
+                if "low" in df.columns else None,
+            "close": pd.to_numeric(df.get("close"), errors="coerce").values
+                if "close" in df.columns else None,
+            "volume": pd.to_numeric(df.get("volume"), errors="coerce").values
+                if "volume" in df.columns else None,
+            "oi": pd.to_numeric(df.get("open_interest", df.get("oi")),
+                                errors="coerce").values
+                if ("open_interest" in df.columns or "oi" in df.columns) else None,
+            "bid": pd.to_numeric(df.get("bid"), errors="coerce").values
+                if "bid" in df.columns else None,
+            "ask": pd.to_numeric(df.get("ask"), errors="coerce").values
+                if "ask" in df.columns else None,
+            "delta": pd.to_numeric(df.get("delta"), errors="coerce").values
+                if "delta" in df.columns else None,
+            "gamma": pd.to_numeric(df.get("gamma"), errors="coerce").values
+                if "gamma" in df.columns else None,
+            "theta": pd.to_numeric(df.get("theta"), errors="coerce").values
+                if "theta" in df.columns else None,
+            "vega": pd.to_numeric(df.get("vega"), errors="coerce").values
+                if "vega" in df.columns else None,
+            "rho": pd.to_numeric(df.get("rho"), errors="coerce").values
+                if "rho" in df.columns else None,
+            "iv": pd.to_numeric(iv_series, errors="coerce").values
+                if iv_series is not None else None,
+            "underlying_close": df["_underlying_close"].astype(float).values,
+        }
+    )
     return out.reindex(columns=_OUTPUT_COLS)
 
 
@@ -269,16 +293,6 @@ def _coerce_date(v: object) -> date | None:
         return None
 
 
-def _f(v: object) -> float | None:
-    if v is None:
-        return None
-    try:
-        f = float(v)
-    except (TypeError, ValueError):
-        return None
-    return f if f == f else None
-
-
 def _write_monthly(df: pd.DataFrame, ticker: str, year: int, paths: Paths) -> None:
     """Partition ``df`` by month and emit one parquet per month."""
     if df.empty:
@@ -310,14 +324,17 @@ def plan_requests(
     """Return the URL for every request the EOD pull would make.
 
     No HTTP is performed — this enumerates ``stock_eod`` (one per symbol)
-    plus ``list_expirations`` (one per symbol) plus ``greeks/all``
-    (one per (symbol, trading_day, active_expiration)). When
-    ``expirations_per_symbol`` is supplied (live planning), the greeks/all
-    fan-out is sized exactly; otherwise we report stock_eod +
-    list_expirations only.
+    plus ``list_expirations`` (one per symbol) plus ``greeks/eod``
+    (**one per (symbol, active_expiration) covering the whole [start,
+    end] window**, not one per day). When ``expirations_per_symbol`` is
+    supplied (live planning), the greeks/eod fan-out is sized exactly;
+    otherwise we report stock_eod + list_expirations only.
+
+    The shift from per-(sym, exp, day) greeks/all calls to per-(sym, exp)
+    greeks/eod calls cuts the total request count by ~250x for a
+    one-year window (LOCK-38).
     """
     base = base_url.rstrip("/")
-    days = trading_days(start, end)
     urls: list[str] = []
     for sym in symbols:
         urls.append(
@@ -326,17 +343,18 @@ def plan_requests(
         )
         urls.append(f"{base}/v3/option/list/expirations?symbol={sym}")
         if expirations_per_symbol and sym in expirations_per_symbol:
-            for d in days:
-                active = [
-                    e for e in expirations_per_symbol[sym]
-                    if e >= d and (e - d).days <= EOD_MAX_DTE_DAYS
-                ]
-                for exp in active:
-                    urls.append(
-                        f"{base}/v3/option/history/greeks/all?symbol={sym}"
-                        f"&expiration={_ymd(exp)}&date={_ymd(d)}"
-                        f"&interval={_EOD_GREEKS_INTERVAL}"
-                    )
+            for exp in expirations_per_symbol[sym]:
+                # Only include expirations that overlap the window with
+                # DTE <= EOD_MAX_DTE_DAYS at *some* point in [start, end].
+                if exp < start:
+                    continue
+                if (exp - end).days > EOD_MAX_DTE_DAYS and (exp - start).days > EOD_MAX_DTE_DAYS:
+                    continue
+                urls.append(
+                    f"{base}/v3/option/history/greeks/eod?symbol={sym}"
+                    f"&expiration={_ymd(exp)}"
+                    f"&start_date={_ymd(start)}&end_date={_ymd(end)}"
+                )
     return urls
 
 
@@ -360,16 +378,21 @@ def main(argv: list[str] | None = None) -> int:
     end = datetime.strptime(args.end, "%Y-%m-%d").date()
 
     if args.dry_run:
-        # In dry-run we do not contact the terminal, so we cannot enumerate
-        # active expirations. Simulate "1 expiration per symbol" so the
-        # printed plan reflects the greeks/all-driven shape (one call per
-        # trading day per expiration) rather than the v2 strike-fan-out.
+        # In dry-run we do not contact the terminal, so we cannot
+        # enumerate active expirations. Simulate "1 expiration per
+        # symbol" so the printed plan reflects the greeks/eod-driven
+        # shape (one call per (symbol, expiration) covering the full
+        # window) rather than the legacy per-day fan-out.
         days = trading_days(start, end)
         expirations = {s: [end] for s in args.symbols}
         urls = plan_requests(args.symbols, start, end, expirations)
         print(f"Planned requests: {len(urls)}")
         print(f"  trading days in window: {len(days)}")
         print(f"  symbols: {len(args.symbols)}")
+        print(f"  greeks/eod calls per symbol: 1 per active expiration "
+              f"(1 in this dry-run simulation)")
+        print(f"  endpoint: /v3/option/history/greeks/eod "
+              f"(LOCK-38 pivot from greeks/all)")
         print("First 10 planned URLs:")
         for u in urls[:10]:
             print(f"  {u}")
