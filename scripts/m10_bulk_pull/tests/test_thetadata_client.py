@@ -295,6 +295,41 @@ def test_build_greeks_all_params_strips_forbidden_keys():
 # Status-code contract
 # ---------------------------------------------------------------------------
 
+def test_472_returns_empty_dataframe_no_retry():
+    """FIX 1: HTTP 472 = "No data found for your request" must be a
+    fast-path empty result, NOT an error and NOT retried.
+
+    Curl-proven that ``/v3/option/history/greeks/eod`` returns 472 with
+    body "No data found for your request" for many (symbol, expiration)
+    combos in 2016-2018 (e.g. expirations not yet listed at the probed
+    start_date). v5 raised ThetaDataError on 472 which the caller
+    swallowed but each combo still went through the tenacity retry
+    stack first — burning 4 attempts × backoff for every empty combo.
+
+    The contract pinned here:
+      1. ``_get_csv`` returns an empty DataFrame (no exception).
+      2. The HTTP handler is invoked exactly once (no retry).
+    """
+    calls = {"n": 0}
+
+    def handler(request):
+        calls["n"] += 1
+        return httpx.Response(472, text="No data found for your request")
+
+    with _client_with_handler(handler) as c:
+        df = c.option_greeks_eod(
+            symbol="SPY",
+            expiration=date(2024, 12, 20),
+            start_date=date(2016, 1, 4),
+            end_date=date(2016, 1, 8),
+        )
+
+    assert df.empty, "472 must surface as empty DataFrame, not exception"
+    assert calls["n"] == 1, (
+        f"472 must NOT be retried (fast-path empty); got {calls['n']} calls"
+    )
+
+
 def test_478_fail_fast_no_retry():
     """Wedged session must raise ThetaDataSessionError on the first attempt."""
     calls = {"n": 0}

@@ -28,6 +28,14 @@ Error handling follows the v3 status-code contract:
   - HTTP 478 — terminal session is wedged. Fail fast; the operator must
     restart Theta Terminal. We never retry these because every retry
     burns a fresh session ID and just wedges harder.
+  - HTTP 472 — "No data found for your request". Curl-proven that
+    ``/v3/option/history/greeks/eod`` returns 472 with body ``"No data
+    found for your request"`` for many (symbol, expiration) combos in
+    2016-2018 (e.g. expirations not yet listed at the probed start_date).
+    These are valid empty calendar combinations, NOT errors. We treat
+    472 as an empty body (return empty string) BEFORE raise_for_status
+    so the tenacity retry stack never sees it and callers receive an
+    empty DataFrame on the fast path.
   - HTTP 5xx and connection errors — exponential backoff with up to
     ``THETADATA_MAX_V3_RETRIES`` attempts.
   - HTTP 410 / 404 — caller used a v2 path or a path that doesn't exist.
@@ -75,6 +83,11 @@ THETADATA_V3_MAX_CONCURRENCY: int = 8
 
 # Status codes whose semantics matter to the caller.
 _HTTP_INVALID_SESSION = 478
+# 472 = "No data found for your request". Curl-proven that greeks/eod
+# returns this for valid-but-empty (symbol, expiration) combos (e.g.
+# expirations not yet listed at the probed start_date). Treated as an
+# empty body on the fast path — no retry, no error, no log noise.
+_HTTP_NO_DATA = 472
 _HTTP_GONE = 410
 _HTTP_NOT_FOUND = 404
 _HTTP_FORBIDDEN = 403
@@ -232,9 +245,16 @@ class ThetaDataClient:
         Raises on terminal-confirmed failures and lets retryable
         transports/statuses bubble for tenacity to retry. 478 is reraised
         immediately as :class:`ThetaDataSessionError` — never retried.
+        472 is treated as an empty body (no retry, no error) — see
+        module docstring.
         """
+        r = self._client.get(path, params=params)
+        # 472 = "No data found for your request" — handled BEFORE
+        # raise_for_status so the tenacity retry stack never sees it and
+        # callers get an empty DataFrame via _parse_csv("").
+        if r.status_code == _HTTP_NO_DATA:
+            return ""
         try:
-            r = self._client.get(path, params=params)
             r.raise_for_status()
         except httpx.HTTPStatusError as e:
             if not _should_retry(e):

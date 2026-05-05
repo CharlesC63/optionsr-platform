@@ -102,6 +102,17 @@ INTRADAY_STRIKE_WINDOW_PCT: float = 0.15
 EOD_MAX_DTE_DAYS: int = 365
 INTRADAY_MAX_DTE_DAYS: int = 90
 
+# Heuristic cap on "listed" lookahead. ThetaData's
+# ``/v3/option/list/expirations`` returns ALL expirations *currently*
+# known on a symbol (~2036 entries for SPY across 2016-2026). Probing a
+# 2024-listed expiration against a 2016 start_date always returns HTTP
+# 472 ("No data found"). Filter the planner so we only enqueue
+# expirations that were plausibly listed by ``start``: weeklies/
+# monthlies are typically listed 9-12 months out, and LEAPs are capped
+# at ~2.7 years out by industry convention. 3 years is generous enough
+# to never miss a real listing.
+LISTING_LOOKAHEAD_DAYS: int = 3 * 365
+
 # Concurrency. ThetaData Terminal v3 is a single-process local server; the
 # practical bottleneck is its internal queue plus the local disk. 4 workers
 # is a sane starting point on a Mac with an NVMe SSD.
@@ -122,6 +133,7 @@ __all__ = [
     "HTTP_BACKOFF_MAX_S",
     "INTRADAY_MAX_DTE_DAYS",
     "INTRADAY_STRIKE_WINDOW_PCT",
+    "LISTING_LOOKAHEAD_DAYS",
     "MASSIVE_API_KEY_ENV",
     "MASSIVE_BASE_URL",
     "MASSIVE_MAX_RETRIES",

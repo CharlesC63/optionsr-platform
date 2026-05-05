@@ -33,6 +33,7 @@ total request count drops by ~250x for a one-year window.
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime
 from pathlib import Path
 from typing import Iterable
@@ -44,11 +45,13 @@ from ._logging import get_logger
 from .config import (
     EOD_MAX_DTE_DAYS,
     EOD_STRIKE_WINDOW_PCT,
+    LISTING_LOOKAHEAD_DAYS,
     Paths,
 )
 from .pull_state import PullState, WorkUnit
 from .thetadata_client import (
     THETADATA_V3_BASE_URL,
+    THETADATA_V3_MAX_CONCURRENCY,
     ThetaDataClient,
     _ymd,
 )
@@ -148,21 +151,74 @@ def _pull_window_rows(
 
     all_expirations = client.list_expirations(ticker)
 
-    # Active expirations are those that overlap *any* trading day in the
-    # window with DTE <= EOD_MAX_DTE_DAYS. A single greeks/eod call per
-    # expiration covers the whole window.
+    # Active expirations are those that:
+    #   1. expire on or after the window start, AND
+    #   2. were plausibly listed by the window start (heuristic cap of
+    #      LISTING_LOOKAHEAD_DAYS, default 3 years — covers weeklies/
+    #      monthlies and LEAPs which the industry caps at ~2.7 years out),
+    #      AND
+    #   3. overlap *any* trading day in the window with
+    #      DTE <= EOD_MAX_DTE_DAYS.
+    # A single greeks/eod call per expiration covers the whole window.
+    # The lookahead filter avoids wasted 472 round-trips against
+    # expirations that exist in the symbol's full /list/expirations
+    # response but were not yet listed at ``start`` (curl-proven against
+    # SPY 2016-2018: hundreds of such combos per year).
     active_exps = [
         e for e in all_expirations
-        if e >= start and any((e - d).days <= EOD_MAX_DTE_DAYS for d in days if e >= d)
+        if e >= start
+        and (e - start).days <= LISTING_LOOKAHEAD_DAYS
+        and any((e - d).days <= EOD_MAX_DTE_DAYS for d in days if e >= d)
     ]
 
+    if not active_exps:
+        return pd.DataFrame(columns=_OUTPUT_COLS)
+
+    # Per-expiration parallelism. v5 walked active_exps serially inside a
+    # single worker thread — the SPY single-symbol bottleneck (45+ min
+    # wall-clock for one year). Curl-proven the local Theta Terminal
+    # handles 8 concurrent requests with ~2.7x effective speedup.
+    #
+    # ThreadPoolExecutor (not asyncio): the orchestrator already wraps us
+    # in ``asyncio.to_thread`` at the narrow_unit level, so we are
+    # running on a regular OS thread — nesting an event loop here is
+    # fragile. ``httpx.Client`` is documented thread-safe for concurrent
+    # GETs from multiple threads on the same client instance, so the
+    # shared ``client`` is reused across pool workers (no per-thread
+    # client creation).
     out: list[pd.DataFrame] = []
-    for exp in active_exps:
-        frame = _pull_chain_for_range(
-            client, ticker, exp, start, end, underlying_by_day
-        )
-        if frame is not None and not frame.empty:
-            out.append(frame)
+    with ThreadPoolExecutor(max_workers=THETADATA_V3_MAX_CONCURRENCY) as ex:
+        futures = {
+            ex.submit(
+                _pull_chain_for_range,
+                client, ticker, exp, start, end, underlying_by_day,
+            ): exp
+            for exp in active_exps
+        }
+        for fut in as_completed(futures):
+            exp = futures[fut]
+            try:
+                frame = fut.result()
+            except Exception as e:  # noqa: BLE001 — one expiration's failure
+                # must not poison the others. _pull_chain_for_range
+                # already swallows per-call errors and returns None, so
+                # this branch is defense-in-depth for unexpected raises
+                # (e.g. fakes in tests, future client refactors).
+                log.debug(
+                    "greeks_eod skipped",
+                    extra={
+                        "ctx": {
+                            "ticker": ticker,
+                            "expiration": exp.isoformat(),
+                            "start_date": start.isoformat(),
+                            "end_date": end.isoformat(),
+                            "err": repr(e),
+                        }
+                    },
+                )
+                continue
+            if frame is not None and not frame.empty:
+                out.append(frame)
 
     if not out:
         return pd.DataFrame(columns=_OUTPUT_COLS)
