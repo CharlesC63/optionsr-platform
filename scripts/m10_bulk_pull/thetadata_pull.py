@@ -82,7 +82,8 @@ def pull_ticker_year(
 
     state.mark_started(unit)
     try:
-        rows = _pull_year_rows(ticker, year, client)
+        y_start, y_end = year_bounds(year)
+        rows = _pull_window_rows(ticker, y_start, y_end, client)
     except Exception as e:  # noqa: BLE001 — re-raised after marking failed
         state.mark_failed(unit, repr(e))
         raise
@@ -93,14 +94,56 @@ def pull_ticker_year(
     return len(rows)
 
 
-def _pull_year_rows(ticker: str, year: int, client: ThetaDataClient) -> pd.DataFrame:
-    """Build the flat year-frame for ``ticker``. No file I/O here."""
-    y_start, y_end = year_bounds(year)
-    days = trading_days(y_start, y_end)
+def pull_ticker_window(
+    ticker: str,
+    start: date,
+    end: date,
+    *,
+    client: ThetaDataClient,
+    paths: Paths,
+) -> int:
+    """Pull EOD chains for ``ticker`` over the narrow window ``[start, end]``.
+
+    Companion to :func:`pull_ticker_year` for narrow-window operator
+    runs (validation, gap-fill, per-symbol re-pull). Intentionally does
+    **not** consult :class:`PullState` — narrow-window runs are explicit
+    probes and should fire regardless of any year-keyed state from a
+    prior full-backfill pass. Output is written into the same monthly
+    parquet layout as the year path, so downstream readers don't care
+    which path produced the rows.
+
+    Returns the number of rows written.
+    """
+    if start > end:
+        raise ValueError("start must be <= end")
+    rows = _pull_window_rows(ticker, start, end, client)
+    if rows.empty:
+        return 0
+    # Group by year so multi-year windows still fan out into the
+    # standard {ticker}/{year}/{MM}.parquet tree. Single-year windows
+    # (the common case for validation / gap-fill) just hit one branch.
+    df = rows.copy()
+    df["date"] = pd.to_datetime(df["date"])
+    total = 0
+    for yr, chunk in df.groupby(df["date"].dt.year):
+        _write_monthly(chunk, ticker, int(yr), paths)
+        total += len(chunk)
+    return total
+
+
+def _pull_window_rows(
+    ticker: str, start: date, end: date, client: ThetaDataClient
+) -> pd.DataFrame:
+    """Build the flat frame for ``ticker`` over ``[start, end]``. No file I/O.
+
+    Generalized form of the previous ``_pull_year_rows`` — the year path
+    now just resolves ``year_bounds(year)`` and delegates here.
+    """
+    days = trading_days(start, end)
     if not days:
         return pd.DataFrame(columns=_OUTPUT_COLS)
 
-    underlying = client.stock_eod(ticker, y_start, y_end)
+    underlying = client.stock_eod(ticker, start, end)
     underlying_by_day = _index_underlying_by_day(underlying)
 
     all_expirations = client.list_expirations(ticker)
@@ -110,13 +153,13 @@ def _pull_year_rows(ticker: str, year: int, client: ThetaDataClient) -> pd.DataF
     # expiration covers the whole window.
     active_exps = [
         e for e in all_expirations
-        if e >= y_start and any((e - d).days <= EOD_MAX_DTE_DAYS for d in days if e >= d)
+        if e >= start and any((e - d).days <= EOD_MAX_DTE_DAYS for d in days if e >= d)
     ]
 
     out: list[pd.DataFrame] = []
     for exp in active_exps:
         frame = _pull_chain_for_range(
-            client, ticker, exp, y_start, y_end, underlying_by_day
+            client, ticker, exp, start, end, underlying_by_day
         )
         if frame is not None and not frame.empty:
             out.append(frame)
@@ -405,7 +448,7 @@ def main(argv: list[str] | None = None) -> int:
     return 2
 
 
-__all__ = ["main", "plan_requests", "pull_ticker_year"]
+__all__ = ["main", "plan_requests", "pull_ticker_window", "pull_ticker_year"]
 
 
 if __name__ == "__main__":  # pragma: no cover
