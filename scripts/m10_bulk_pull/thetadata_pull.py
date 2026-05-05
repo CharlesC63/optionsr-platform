@@ -282,10 +282,14 @@ def _shape_chain_panel(
         return pd.DataFrame(columns=_OUTPUT_COLS)
 
     df = panel.copy()
-    # Normalize the per-row date column (greeks/eod can emit ``date`` or
-    # ``trade_date`` depending on the v3 build).
+    # Normalize the per-row date column. greeks/eod v3 builds emit either
+    # ``date`` / ``trade_date`` / ``session_date`` (legacy), or a
+    # ``timestamp`` ISO datetime column (current). v7: include
+    # ``timestamp`` so we don't drop every row when the modern schema is
+    # in effect.
     date_col = next(
-        (c for c in ("date", "trade_date", "session_date") if c in df.columns),
+        (c for c in ("date", "trade_date", "session_date", "timestamp")
+         if c in df.columns),
         None,
     )
     if date_col is None:
@@ -297,6 +301,13 @@ def _shape_chain_panel(
 
     df["_strike_f"] = pd.to_numeric(df["strike"], errors="coerce")
     df["_underlying_close"] = df["_date"].map(underlying_by_day)
+    # v7: greeks/eod rows already carry an ``underlying_price`` column.
+    # If the per-day stock_eod map missed (e.g. holiday-adjacent rows or
+    # an empty/malformed stock_eod response), fall back to the row-level
+    # value so we never drop rows that have a usable underlying.
+    if "underlying_price" in df.columns:
+        fallback = pd.to_numeric(df["underlying_price"], errors="coerce")
+        df["_underlying_close"] = df["_underlying_close"].fillna(fallback)
     df = df[df["_underlying_close"].notna() & (df["_underlying_close"] > 0)]
     if df.empty:
         return pd.DataFrame(columns=_OUTPUT_COLS)
@@ -358,13 +369,24 @@ def _shape_chain_panel(
 def _index_underlying_by_day(df: pd.DataFrame) -> dict[date, float]:
     """Build a {date: close} dict from the v3 stock EOD frame.
 
-    v3 ``/v3/stock/history/eod`` returns CSV with at least a ``date`` and
-    ``close`` column. ``date`` is ``YYYY-MM-DD`` or ``YYYYMMDD``.
+    v3 ``/v3/stock/history/eod`` CSV header is
+    ``created,last_trade,open,high,low,close,...`` \u2014 there is no
+    ``date`` column. v7 falls back to ``last_trade`` (or ``created``)
+    when no explicit date column is present and ``_coerce_date`` strips
+    the ISO time portion.
     """
-    if df.empty or "date" not in df.columns or "close" not in df.columns:
+    if df.empty or "close" not in df.columns:
+        return {}
+    date_col = next(
+        (c for c in ("date", "trade_date", "session_date",
+                     "last_trade", "created")
+         if c in df.columns),
+        None,
+    )
+    if date_col is None:
         return {}
     out: dict[date, float] = {}
-    for raw_d, c in zip(df["date"].tolist(), df["close"].tolist()):
+    for raw_d, c in zip(df[date_col].tolist(), df["close"].tolist()):
         d = _coerce_date(raw_d)
         if d is None:
             continue
@@ -381,6 +403,13 @@ def _coerce_date(v: object) -> date | None:
     s = str(v).strip()
     if not s:
         return None
+    # v7: greeks/eod ``timestamp`` and stock_eod ``last_trade`` /
+    # ``created`` arrive as ISO datetimes (e.g.
+    # ``2024-11-04T16:12:52.193``). Strip the time portion so the
+    # YYYY-MM-DD / YYYYMMDD parsers below succeed without falling all
+    # the way through to pd.Timestamp.
+    if "T" in s:
+        s = s.split("T", 1)[0]
     for fmt in ("%Y-%m-%d", "%Y%m%d"):
         try:
             return datetime.strptime(s, fmt).date()

@@ -261,3 +261,102 @@ def test_pull_window_rows_parallel_matches_serial_data():
         sub = df[df["date"] == pd.Timestamp(d)]
         if not sub.empty:
             assert (sub["underlying_close"] == close).all()
+
+
+# ---------------------------------------------------------------------------
+# v7 \u2014 rows=0 regression fixes (greeks/eod ``timestamp`` schema, stock_eod
+# ``last_trade`` schema, ISO-datetime _coerce_date, underlying_price fallback)
+# ---------------------------------------------------------------------------
+
+def test_shape_chain_panel_uses_timestamp_column():
+    """v7 Fix 1: greeks/eod emits ``timestamp`` (ISO datetime) instead of
+    ``date``. _shape_chain_panel must accept it and populate the output
+    ``date`` column with the date portion.
+    """
+    expiration = date(2024, 11, 15)
+    panel = pd.DataFrame([
+        {
+            "symbol": "SPY",
+            "expiration": expiration.isoformat(),
+            "timestamp": "2024-11-04T16:12:52.193",
+            "strike": 600.0,
+            "right": "C",
+            "open": 1.0, "high": 1.1, "low": 0.9, "close": 1.0,
+            "volume": 100, "bid": 0.99, "ask": 1.01,
+            "delta": 0.5, "gamma": 0.04, "theta": -0.05,
+            "vega": 0.10, "rho": 0.02, "implied_vol": 0.20,
+            "underlying_price": 600.0,
+        }
+    ])
+    underlying_by_day = {date(2024, 11, 4): 600.0}
+
+    out = tp._shape_chain_panel(panel, "SPY", expiration, underlying_by_day)
+
+    assert not out.empty, "timestamp column must be recognised as date source"
+    assert len(out) == 1
+    assert out.iloc[0]["date"] == date(2024, 11, 4)
+    assert out.iloc[0]["strike"] == 600.0
+    assert out.iloc[0]["underlying_close"] == 600.0
+
+
+def test_shape_chain_panel_falls_back_to_underlying_price():
+    """v7 Fix 2: when underlying_by_day has no entry for a row's date,
+    the per-row ``underlying_price`` column must supply the fallback so
+    the row is not dropped.
+    """
+    expiration = date(2024, 11, 15)
+    panel = pd.DataFrame([
+        {
+            "symbol": "SPY",
+            "expiration": expiration.isoformat(),
+            "timestamp": "2024-11-04T16:12:52.193",
+            "strike": 600.0,
+            "right": "C",
+            "open": 1.0, "high": 1.1, "low": 0.9, "close": 1.0,
+            "volume": 100, "bid": 0.99, "ask": 1.01,
+            "delta": 0.5, "gamma": 0.04, "theta": -0.05,
+            "vega": 0.10, "rho": 0.02, "implied_vol": 0.20,
+            "underlying_price": 600.0,
+        }
+    ])
+    # Empty map \u2014 forces the row-level fallback path.
+    underlying_by_day: dict[date, float] = {}
+
+    out = tp._shape_chain_panel(panel, "SPY", expiration, underlying_by_day)
+
+    assert not out.empty, (
+        "underlying_price fallback must rescue rows when the per-day map misses"
+    )
+    assert len(out) == 1
+    assert out.iloc[0]["underlying_close"] == 600.0
+
+
+def test_index_underlying_by_day_uses_last_trade():
+    """v7 Fix 3: stock_eod CSV has no ``date`` column \u2014 derive the
+    session date from ``last_trade`` (ISO datetime) instead.
+    """
+    df = pd.DataFrame([
+        {"created": "2024-11-04T20:00:00.000",
+         "last_trade": "2024-11-04T16:00:00.000",
+         "close": 600.10},
+        {"created": "2024-11-05T20:00:00.000",
+         "last_trade": "2024-11-05T16:00:00.000",
+         "close": 601.25},
+    ])
+
+    idx = tp._index_underlying_by_day(df)
+
+    assert idx == {
+        date(2024, 11, 4): 600.10,
+        date(2024, 11, 5): 601.25,
+    }
+
+
+def test_coerce_date_accepts_iso_datetime():
+    """v7 Fix 4: ``_coerce_date`` must strip the ``T...`` time portion of
+    an ISO datetime string and return the date.
+    """
+    assert tp._coerce_date("2024-11-04T16:12:52.193") == date(2024, 11, 4)
+    # Sanity: legacy plain-date strings still work.
+    assert tp._coerce_date("2024-11-04") == date(2024, 11, 4)
+    assert tp._coerce_date("20241104") == date(2024, 11, 4)
