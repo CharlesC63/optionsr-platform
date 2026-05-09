@@ -60,6 +60,7 @@ from ._logging import get_logger
 from .config import DEFAULT_WORKERS, Paths, PULL_END, PULL_START
 from .massive_client import MassiveClient
 from .pull_state import PullState, WorkUnit
+from .secrets import get_thetadata_credentials
 from .thetadata_client import ThetaDataClient
 from .thetadata_intraday import INTRADAY_SYMBOLS
 from .universe import FULL_UNIVERSE, TOP_5_INTRADAY
@@ -206,7 +207,7 @@ def build_plan(
 
 @contextmanager
 def _theta_client() -> Iterator[ThetaDataClient]:
-    c = ThetaDataClient()
+    c = ThetaDataClient(creds=get_thetadata_credentials())
     try:
         yield c
     finally:
@@ -237,7 +238,7 @@ async def _run_theta_eod(
         nonlocal failed
         async with sem:
             try:
-                with _theta_client() as client:
+                with _theta_client() as client, _massive_client() as massive:
                     await asyncio.to_thread(
                         thetadata_pull.pull_ticker_year,
                         unit.ticker,
@@ -245,6 +246,7 @@ async def _run_theta_eod(
                         client=client,
                         state=state,
                         paths=paths,
+                        underlying_fetcher=massive.daily_bars,
                     )
             except Exception as e:  # noqa: BLE001
                 log.error(
@@ -284,7 +286,7 @@ async def _run_theta_window(
         nonlocal failed
         async with sem:
             try:
-                with _theta_client() as client:
+                with _theta_client() as client, _massive_client() as massive:
                     await asyncio.to_thread(
                         thetadata_pull.pull_ticker_window,
                         unit.ticker,
@@ -292,6 +294,7 @@ async def _run_theta_window(
                         unit.end,
                         client=client,
                         paths=paths,
+                        underlying_fetcher=massive.daily_bars,
                     )
             except Exception as e:  # noqa: BLE001
                 log.error(

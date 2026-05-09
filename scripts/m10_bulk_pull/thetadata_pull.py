@@ -36,7 +36,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime
 from pathlib import Path
-from typing import Iterable
+from typing import Iterable, Callable, Optional
 
 import pandas as pd
 
@@ -76,6 +76,7 @@ def pull_ticker_year(
     client: ThetaDataClient,
     state: PullState,
     paths: Paths,
+    underlying_fetcher: Optional[Callable[[str, date, date], pd.DataFrame]] = None,
 ) -> int:
     """Pull EOD chains for ``ticker`` in ``year``. Returns row count written."""
     unit = WorkUnit(ticker=ticker, data_type="theta_eod", year=year)
@@ -86,7 +87,7 @@ def pull_ticker_year(
     state.mark_started(unit)
     try:
         y_start, y_end = year_bounds(year)
-        rows = _pull_window_rows(ticker, y_start, y_end, client)
+        rows = _pull_window_rows(ticker, y_start, y_end, client, underlying_fetcher=underlying_fetcher)
     except Exception as e:  # noqa: BLE001 — re-raised after marking failed
         state.mark_failed(unit, repr(e))
         raise
@@ -104,6 +105,7 @@ def pull_ticker_window(
     *,
     client: ThetaDataClient,
     paths: Paths,
+    underlying_fetcher: Optional[Callable[[str, date, date], pd.DataFrame]] = None,
 ) -> int:
     """Pull EOD chains for ``ticker`` over the narrow window ``[start, end]``.
 
@@ -119,7 +121,7 @@ def pull_ticker_window(
     """
     if start > end:
         raise ValueError("start must be <= end")
-    rows = _pull_window_rows(ticker, start, end, client)
+    rows = _pull_window_rows(ticker, start, end, client, underlying_fetcher=underlying_fetcher)
     if rows.empty:
         return 0
     # Group by year so multi-year windows still fan out into the
@@ -135,86 +137,58 @@ def pull_ticker_window(
 
 
 def _pull_window_rows(
-    ticker: str, start: date, end: date, client: ThetaDataClient
+    ticker: str,
+    start: date,
+    end: date,
+    client: ThetaDataClient,
+    underlying_fetcher: Optional[Callable[[str, date, date], pd.DataFrame]] = None,
 ) -> pd.DataFrame:
-    """Build the flat frame for ``ticker`` over ``[start, end]``. No file I/O.
+    """v11: per-day wildcard chain pulls.
 
-    Generalized form of the previous ``_pull_year_rows`` — the year path
-    now just resolves ``year_bounds(year)`` and delegates here.
+    One greeks/eod call per trading day with expiration='*' returns
+    every (expiration, strike, right) traded that day. Calls are small
+    (~1s, ~8K rows for SPY) and trivially parallelizable up to 4 workers.
     """
     days = trading_days(start, end)
     if not days:
         return pd.DataFrame(columns=_OUTPUT_COLS)
 
-    underlying = client.stock_eod(ticker, start, end)
+    if underlying_fetcher is not None:
+        try:
+            underlying = underlying_fetcher(ticker, start, end)
+        except Exception as e:
+            log.warning(
+                "underlying fetcher failed; falling back to chain panel",
+                extra={"ctx": {"ticker": ticker, "err": repr(e)}},
+            )
+            underlying = pd.DataFrame()
+    else:
+        try:
+            underlying = client.stock_eod(ticker, start, end)
+        except Exception as e:
+            log.debug(
+                "thetadata stock_eod failed (likely subscription gate); "
+                "using chain-panel underlying_price fallback",
+                extra={"ctx": {"ticker": ticker, "err": repr(e)[:120]}},
+            )
+            underlying = pd.DataFrame()
     underlying_by_day = _index_underlying_by_day(underlying)
 
-    all_expirations = client.list_expirations(ticker)
-
-    # Active expirations are those that:
-    #   1. expire on or after the window start, AND
-    #   2. were plausibly listed by the window start (heuristic cap of
-    #      LISTING_LOOKAHEAD_DAYS, default 3 years — covers weeklies/
-    #      monthlies and LEAPs which the industry caps at ~2.7 years out),
-    #      AND
-    #   3. overlap *any* trading day in the window with
-    #      DTE <= EOD_MAX_DTE_DAYS.
-    # A single greeks/eod call per expiration covers the whole window.
-    # The lookahead filter avoids wasted 472 round-trips against
-    # expirations that exist in the symbol's full /list/expirations
-    # response but were not yet listed at ``start`` (curl-proven against
-    # SPY 2016-2018: hundreds of such combos per year).
-    active_exps = [
-        e for e in all_expirations
-        if e >= start
-        and (e - start).days <= LISTING_LOOKAHEAD_DAYS
-        and any((e - d).days <= EOD_MAX_DTE_DAYS for d in days if e >= d)
-    ]
-
-    if not active_exps:
-        return pd.DataFrame(columns=_OUTPUT_COLS)
-
-    # Per-expiration parallelism. v5 walked active_exps serially inside a
-    # single worker thread — the SPY single-symbol bottleneck (45+ min
-    # wall-clock for one year). Curl-proven the local Theta Terminal
-    # handles 8 concurrent requests with ~2.7x effective speedup.
-    #
-    # ThreadPoolExecutor (not asyncio): the orchestrator already wraps us
-    # in ``asyncio.to_thread`` at the narrow_unit level, so we are
-    # running on a regular OS thread — nesting an event loop here is
-    # fragile. ``httpx.Client`` is documented thread-safe for concurrent
-    # GETs from multiple threads on the same client instance, so the
-    # shared ``client`` is reused across pool workers (no per-thread
-    # client creation).
     out: list[pd.DataFrame] = []
-    with ThreadPoolExecutor(max_workers=THETADATA_V3_MAX_CONCURRENCY) as ex:
+    workers = max(1, min(THETADATA_V3_MAX_CONCURRENCY, 4))
+    with ThreadPoolExecutor(max_workers=workers) as ex:
         futures = {
-            ex.submit(
-                _pull_chain_for_range,
-                client, ticker, exp, start, end, underlying_by_day,
-            ): exp
-            for exp in active_exps
+            ex.submit(_pull_chain_for_day, client, ticker, d, underlying_by_day): d
+            for d in days
         }
         for fut in as_completed(futures):
-            exp = futures[fut]
+            d = futures[fut]
             try:
                 frame = fut.result()
-            except Exception as e:  # noqa: BLE001 — one expiration's failure
-                # must not poison the others. _pull_chain_for_range
-                # already swallows per-call errors and returns None, so
-                # this branch is defense-in-depth for unexpected raises
-                # (e.g. fakes in tests, future client refactors).
-                log.debug(
-                    "greeks_eod skipped",
-                    extra={
-                        "ctx": {
-                            "ticker": ticker,
-                            "expiration": exp.isoformat(),
-                            "start_date": start.isoformat(),
-                            "end_date": end.isoformat(),
-                            "err": repr(e),
-                        }
-                    },
+            except Exception as e:
+                log.warning(
+                    "chain_eod day failed",
+                    extra={"ctx": {"ticker": ticker, "day": d.isoformat(), "err": repr(e)}},
                 )
                 continue
             if frame is not None and not frame.empty:
@@ -225,86 +199,52 @@ def _pull_window_rows(
     return pd.concat(out, ignore_index=True).reindex(columns=_OUTPUT_COLS)
 
 
-def _pull_chain_for_range(
+def _pull_chain_for_day(
     client: ThetaDataClient,
     ticker: str,
-    expiration: date,
-    start_date: date,
-    end_date: date,
+    day: date,
     underlying_by_day: dict[date, float],
 ) -> pd.DataFrame | None:
-    """Pull one expiration's daily panel via ``greeks/eod`` and shape it.
-
-    One call returns every strike × both rights × every day in [start,
-    end] for this expiration. We then filter per-day to the strike window
-    around that day's underlying close and project to ``_OUTPUT_COLS``.
-    """
+    """Pull one day's full option chain via wildcard expiration."""
     try:
-        panel = client.option_greeks_eod(
-            symbol=ticker,
-            expiration=expiration,
-            start_date=start_date,
-            end_date=end_date,
-        )
-    except Exception as e:  # noqa: BLE001
+        panel = client.option_chain_eod_day(ticker, day)
+    except Exception as e:
         log.debug(
-            "greeks_eod skipped",
-            extra={
-                "ctx": {
-                    "ticker": ticker,
-                    "expiration": expiration.isoformat(),
-                    "start_date": start_date.isoformat(),
-                    "end_date": end_date.isoformat(),
-                    "err": repr(e),
-                }
-            },
+            "chain_eod_day skipped",
+            extra={"ctx": {"ticker": ticker, "day": day.isoformat(), "err": repr(e)}},
         )
         return None
-
-    if panel.empty:
+    if panel is None or panel.empty:
         return None
-    return _shape_chain_panel(panel, ticker, expiration, underlying_by_day)
+    return _shape_chain_panel(panel, ticker, underlying_by_day)
 
 
 def _shape_chain_panel(
     panel: pd.DataFrame,
     ticker: str,
-    expiration: date,
     underlying_by_day: dict[date, float],
 ) -> pd.DataFrame:
-    """Project a greeks/eod panel to ``_OUTPUT_COLS``.
-
-    greeks/eod rows are already one-per (strike, right, date), so no
-    last-bar collapse is needed. We just normalize the date column,
-    attach the underlying close, and apply the per-day strike window.
-    """
+    """v11: expiration comes from the row, not a parameter."""
     if "strike" not in panel.columns or "right" not in panel.columns:
+        return pd.DataFrame(columns=_OUTPUT_COLS)
+    if "expiration" not in panel.columns:
         return pd.DataFrame(columns=_OUTPUT_COLS)
 
     df = panel.copy()
-    # Normalize the per-row date column. greeks/eod v3 builds emit either
-    # ``date`` / ``trade_date`` / ``session_date`` (legacy), or a
-    # ``timestamp`` ISO datetime column (current). v7: include
-    # ``timestamp`` so we don't drop every row when the modern schema is
-    # in effect.
     date_col = next(
-        (c for c in ("date", "trade_date", "session_date", "timestamp")
-         if c in df.columns),
+        (c for c in ("date", "trade_date", "session_date", "timestamp") if c in df.columns),
         None,
     )
     if date_col is None:
         return pd.DataFrame(columns=_OUTPUT_COLS)
     df["_date"] = [_coerce_date(v) for v in df[date_col].tolist()]
-    df = df[df["_date"].notna()]
+    df["_expiration"] = [_coerce_date(v) for v in df["expiration"].tolist()]
+    df = df[df["_date"].notna() & df["_expiration"].notna()]
     if df.empty:
         return pd.DataFrame(columns=_OUTPUT_COLS)
 
     df["_strike_f"] = pd.to_numeric(df["strike"], errors="coerce")
     df["_underlying_close"] = df["_date"].map(underlying_by_day)
-    # v7: greeks/eod rows already carry an ``underlying_price`` column.
-    # If the per-day stock_eod map missed (e.g. holiday-adjacent rows or
-    # an empty/malformed stock_eod response), fall back to the row-level
-    # value so we never drop rows that have a usable underlying.
     if "underlying_price" in df.columns:
         fallback = pd.to_numeric(df["underlying_price"], errors="coerce")
         df["_underlying_close"] = df["_underlying_close"].fillna(fallback)
@@ -318,51 +258,30 @@ def _shape_chain_panel(
     if df.empty:
         return pd.DataFrame(columns=_OUTPUT_COLS)
 
-    iv_series = (
-        df.get("implied_vol")
-        if "implied_vol" in df.columns
-        else df.get("iv")
-    )
+    iv_series = df.get("implied_vol") if "implied_vol" in df.columns else df.get("iv")
 
-    out = pd.DataFrame(
-        {
-            "date": df["_date"].values,
-            "ticker": ticker,
-            "expiration": expiration,
-            "strike": df["_strike_f"].astype(float).values,
-            "right": df["right"].astype(str).str.upper().values,
-            "open": pd.to_numeric(df.get("open"), errors="coerce").values
-                if "open" in df.columns else None,
-            "high": pd.to_numeric(df.get("high"), errors="coerce").values
-                if "high" in df.columns else None,
-            "low": pd.to_numeric(df.get("low"), errors="coerce").values
-                if "low" in df.columns else None,
-            "close": pd.to_numeric(df.get("close"), errors="coerce").values
-                if "close" in df.columns else None,
-            "volume": pd.to_numeric(df.get("volume"), errors="coerce").values
-                if "volume" in df.columns else None,
-            "oi": pd.to_numeric(df.get("open_interest", df.get("oi")),
-                                errors="coerce").values
-                if ("open_interest" in df.columns or "oi" in df.columns) else None,
-            "bid": pd.to_numeric(df.get("bid"), errors="coerce").values
-                if "bid" in df.columns else None,
-            "ask": pd.to_numeric(df.get("ask"), errors="coerce").values
-                if "ask" in df.columns else None,
-            "delta": pd.to_numeric(df.get("delta"), errors="coerce").values
-                if "delta" in df.columns else None,
-            "gamma": pd.to_numeric(df.get("gamma"), errors="coerce").values
-                if "gamma" in df.columns else None,
-            "theta": pd.to_numeric(df.get("theta"), errors="coerce").values
-                if "theta" in df.columns else None,
-            "vega": pd.to_numeric(df.get("vega"), errors="coerce").values
-                if "vega" in df.columns else None,
-            "rho": pd.to_numeric(df.get("rho"), errors="coerce").values
-                if "rho" in df.columns else None,
-            "iv": pd.to_numeric(iv_series, errors="coerce").values
-                if iv_series is not None else None,
-            "underlying_close": df["_underlying_close"].astype(float).values,
-        }
-    )
+    out = pd.DataFrame({
+        "date": df["_date"].values,
+        "ticker": ticker,
+        "expiration": df["_expiration"].values,
+        "strike": df["_strike_f"].astype(float).values,
+        "right": df["right"].astype(str).str.upper().values,
+        "open": pd.to_numeric(df.get("open"), errors="coerce").values if "open" in df.columns else None,
+        "high": pd.to_numeric(df.get("high"), errors="coerce").values if "high" in df.columns else None,
+        "low": pd.to_numeric(df.get("low"), errors="coerce").values if "low" in df.columns else None,
+        "close": pd.to_numeric(df.get("close"), errors="coerce").values if "close" in df.columns else None,
+        "volume": pd.to_numeric(df.get("volume"), errors="coerce").values if "volume" in df.columns else None,
+        "oi": pd.to_numeric(df.get("open_interest", df.get("oi")), errors="coerce").values if ("open_interest" in df.columns or "oi" in df.columns) else None,
+        "bid": pd.to_numeric(df.get("bid"), errors="coerce").values if "bid" in df.columns else None,
+        "ask": pd.to_numeric(df.get("ask"), errors="coerce").values if "ask" in df.columns else None,
+        "delta": pd.to_numeric(df.get("delta"), errors="coerce").values if "delta" in df.columns else None,
+        "gamma": pd.to_numeric(df.get("gamma"), errors="coerce").values if "gamma" in df.columns else None,
+        "theta": pd.to_numeric(df.get("theta"), errors="coerce").values if "theta" in df.columns else None,
+        "vega": pd.to_numeric(df.get("vega"), errors="coerce").values if "vega" in df.columns else None,
+        "rho": pd.to_numeric(df.get("rho"), errors="coerce").values if "rho" in df.columns else None,
+        "iv": pd.to_numeric(iv_series, errors="coerce").values if iv_series is not None else None,
+        "underlying_close": df["_underlying_close"].astype(float).values,
+    })
     return out.reindex(columns=_OUTPUT_COLS)
 
 
@@ -379,7 +298,7 @@ def _index_underlying_by_day(df: pd.DataFrame) -> dict[date, float]:
         return {}
     date_col = next(
         (c for c in ("date", "trade_date", "session_date",
-                     "last_trade", "created")
+                     "last_trade", "created", "timestamp")
          if c in df.columns),
         None,
     )
