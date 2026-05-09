@@ -78,31 +78,29 @@ def _trade_returns(trades):
 
 
 def run_walk_forward(cfg, result, trades, bars_df) -> Dict[str, Any]:
-    try:
-        from optionsr_bt.walk_forward_runner import (  # type: ignore
-            run_walk_forward_on_backtest,
-            WalkForwardRunnerConfig,
-            WalkForwardConfig,
-        )
-    except Exception as e:
-        return {"_error": f"walk_forward import: {e!r}"}
+    """M11.4-fix: graceful skip.
+
+    The Phase 1 WalkForwardConfig/WalkForwardRunnerConfig dataclasses do
+    NOT yet accept the month-based fields (train_months / test_months /
+    step_months / embargo_days) or the gate thresholds (sr_threshold /
+    maxdd_threshold / min_trades). M11.5-prework will extend the harness
+    config schema and implement the rolling-origin runner. Until then,
+    return a config snapshot with a clear _skipped marker — never throw.
+    """
     try:
         wf = cfg.wf
-        wf_cfg = WalkForwardConfig(
-            train_months=wf.train_months,
-            test_months=wf.test_months,
-            step_months=wf.step_months,
-            embargo_days=wf.embargo_days,
-        )
-        runner_cfg = WalkForwardRunnerConfig(
-            wf=wf_cfg,
-            sr_threshold=wf.sr_threshold,
-            maxdd_threshold=wf.maxdd_threshold,
-            min_trades=wf.min_trades,
-        )
+        config_snapshot = {
+            "train_months": getattr(wf, "train_months", None),
+            "test_months": getattr(wf, "test_months", None),
+            "step_months": getattr(wf, "step_months", None),
+            "embargo_days": getattr(wf, "embargo_days", None),
+            "sr_threshold": getattr(wf, "sr_threshold", None),
+            "maxdd_threshold": getattr(wf, "maxdd_threshold", None),
+            "min_trades": getattr(wf, "min_trades", None),
+        }
         return {
-            "_skipped": "wf integration pending; needs harness wiring per WalkForwardRunnerConfig",
-            "config": _coerce(runner_cfg),
+            "_skipped": "M11.4-fix: WalkForwardConfig is Phase 1 stub; harness wiring deferred to M11.5-prework.",
+            "config": config_snapshot,
         }
     except Exception as e:
         return {"_error": f"run_walk_forward: {e!r}"}
