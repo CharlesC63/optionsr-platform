@@ -51,8 +51,74 @@ from optionsr_core.indicators import (
 )
 from optionsr_core.indicators.b3_ensemble import B3Score
 from optionsr_core.indicators.ema_fib_stack import FibStack
+from optionsr_core.indicators.momentum_continuation import MomentumContinuationParams
+from optionsr_core.indicators.reversal_signals import ReversalSignalsParams
+from optionsr_core.indicators.ready_aim_fire import ReadyAimFireParams
+from optionsr_core.indicators.ten_x_bars import TenXBarsParams
+from optionsr_core.indicators.hi_lo_pro import HiLoProParams
+from optionsr_core.indicators.squeeze_ultra import SqueezeUltraParams
 
 logger = structlog.get_logger(__name__)
+
+
+# M11.4.5: TIMEFRAME_OVERRIDES wired through stack_timeframe
+# ---------------------------------------------------------------------------
+# Per-indicator parameter overrides keyed by stack_timeframe. Daily ("1d") is
+# the canonical research timeframe and uses the indicator-class defaults
+# (empty dict). Intraday timeframes shrink lookbacks proportionally.
+#
+# This was discovered in M11.4.5 triage: prior to this commit, stack_timeframe
+# was stored as metadata on each SignalState but never propagated into any
+# indicator. Result: SPY 5m Q1 2024 produced 0 ENTER_LONG triggers because all
+# 7 indicator lookbacks were sized for daily bars.
+TIMEFRAME_OVERRIDES: dict[str, dict[str, dict[str, object]]] = {
+    "5m": {
+        "squeeze_ultra": {
+            "length": 13,
+            "ema_short": 5,
+            "ema_mid": 8,
+            "ema_long": 13,
+        },
+        "momentum_cont": {
+            "bb_period": 13,
+            "macd_fast": 6,
+            "macd_slow": 13,
+            "macd_signal": 4,
+            "volume_period": 13,
+        },
+        "reversal": {"lookback": 13},
+        "ten_x": {"adx_period": 8, "volume_period": 13},
+        "hilo_pro": {
+            "k_period_fast": 9,
+            "d_period_fast": 3,
+            "slowing_fast": 3,
+            "k_period_slow": 21,
+            "d_period_slow": 3,
+            "slowing_slow": 3,
+        },
+        "raf": {
+            "k1_period": 3,
+            "k1_smoothing": 3,
+            "k2_period": 5,
+            "k2_smoothing": 3,
+            "k3_period": 11,
+            "k3_smoothing": 5,
+            "tema_period": 14,
+            "savg_shift": 7,
+            "atr_period": 5,
+        },
+    },
+    "1h": {},  # placeholder for future tuning
+    "1d": {},  # defaults
+}
+
+# Breakout / pullback / volume baseline gate windows by timeframe.
+# 78 5m bars = 1 trading day (6.5h * 12 bars/h); 20 daily bars = ~1 month.
+BREAKOUT_GATE_BARS: dict[str, dict[str, int]] = {
+    "5m": {"breakout_high": 78, "vol_avg": 78, "atr": 14},
+    "1h": {"breakout_high": 20, "vol_avg": 20, "atr": 14},
+    "1d": {"breakout_high": 20, "vol_avg": 20, "atr": 14},
+}
 
 IndicatorKey = Literal[
     "quant_pivots",
@@ -176,14 +242,22 @@ class SignalEngine:
         total = sum(self._weights.values())
         if not 0.99 <= total <= 1.01:
             raise ValueError(f"indicator weights must sum to ~1.0, got {total:.4f}")
+        # M11.4.5: per-indicator parameter overrides keyed by stack_timeframe.
+        ovr = TIMEFRAME_OVERRIDES.get(stack_timeframe, {})
         self._indicators: dict[IndicatorKey, object] = {
             "quant_pivots": QuantPivots(),
-            "momentum_cont": MomentumContinuation(),
-            "reversal": ReversalSignals(),
-            "raf": ReadyAimFire(),
-            "ten_x": TenXBars(),
-            "hilo_pro": HiLoPro(),
-            "squeeze_ultra": SqueezeUltra(),
+            "momentum_cont": MomentumContinuation(
+                MomentumContinuationParams(**ovr.get("momentum_cont", {}))
+            ),
+            "reversal": ReversalSignals(
+                ReversalSignalsParams(**ovr.get("reversal", {}))
+            ),
+            "raf": ReadyAimFire(ReadyAimFireParams(**ovr.get("raf", {}))),
+            "ten_x": TenXBars(TenXBarsParams(**ovr.get("ten_x", {}))),
+            "hilo_pro": HiLoPro(HiLoProParams(**ovr.get("hilo_pro", {}))),
+            "squeeze_ultra": SqueezeUltra(
+                SqueezeUltraParams(**ovr.get("squeeze_ultra", {}))
+            ),
         }
         # Phase 1.1 indicators (not part of the 7-indicator confluence;
         # surfaced as side-channel state on each SignalState bar).
@@ -224,7 +298,7 @@ class SignalEngine:
             "reversal": _ternary_signal(ind_values["reversal"], fire_at=1),
             "raf": _raf_signal(ind_values["raf"]),
             "ten_x": _ternary_signal(ind_values["ten_x"], fire_at=1),
-            "hilo_pro": _ternary_signal(ind_values["hilo_pro"], fire_at=1),
+            "hilo_pro": _hilo_pro_signal(ind_values["hilo_pro"]),
             "squeeze_ultra": _ternary_signal(ind_values["squeeze_ultra"], fire_at=1),
         }
 
@@ -284,17 +358,20 @@ class SignalEngine:
         confluence = confluence.clip(lower=0.0, upper=1.0)
 
         # 6) Volume confluence — used by the entry trigger (pullback or
-        # breakout on volume ≥ 1.3 x 20-bar avg).
-        vol_avg_20 = df["volume"].rolling(20, min_periods=1).mean()
-        vol_surge = (df["volume"] >= 1.3 * vol_avg_20).astype(bool)
+        # breakout on volume ≥ 1.3 x baseline avg).
+        # M11.4.5: gate windows are now timeframe-aware. On 5m bars,
+        # 78 = 1 full trading day (6.5h * 12 bars/h); on 1d bars, 20 = ~1 month.
+        gate_bars = BREAKOUT_GATE_BARS.get(self._stack_timeframe, BREAKOUT_GATE_BARS["1d"])
+        vol_avg_n = df["volume"].rolling(gate_bars["vol_avg"], min_periods=1).mean()
+        vol_surge = (df["volume"] >= 1.3 * vol_avg_n).astype(bool)
 
-        # 20-bar high breakout flag — compare to PRIOR 20-bar high
+        # N-bar high breakout flag — compare to PRIOR N-bar high
         # (shift by 1) so the current bar's own high doesn't preempt the
         # comparison.
-        high_20_prior = df["high"].shift(1).rolling(20, min_periods=1).max()
-        breakout_20 = df["close"] > high_20_prior
+        high_n_prior = df["high"].shift(1).rolling(gate_bars["breakout_high"], min_periods=1).max()
+        breakout_20 = df["close"] > high_n_prior
 
-        # ATR(14) — used by the pullback-distance check.
+        # ATR(N) — used by the pullback-distance check.
         prev_close = df["close"].shift(1)
         tr = pd.concat(
             [
@@ -304,7 +381,7 @@ class SignalEngine:
             ],
             axis=1,
         ).max(axis=1)
-        atr14 = tr.rolling(14, min_periods=1).mean()
+        atr14 = tr.rolling(gate_bars["atr"], min_periods=1).mean()
         # Pullback within 0.5 x ATR of EMA21 (we use ema20 here as the
         # canonical short EMA in the ensemble).
         pullback_to_ema = (df["close"] - emas[20]).abs() <= 0.5 * atr14
@@ -463,13 +540,40 @@ def _ternary_signal(values: pd.Series, fire_at: int) -> pd.Series:
 def _raf_signal(values: pd.Series) -> pd.Series:
     """Ready Aim Fire ladder → cockpit fire/hold/null.
 
-    +3 (FIRE_LONG) → ``"fire"``. +1/+2 (READY/AIM long) → ``"hold"``.
-    Negative ladder → ``"null"`` (bearish ladder is not actionable for
-    the long-only Sleeve A).
+    +2 (AIM_LONG) and +3 (FIRE_LONG) → ``"fire"``. +1 (READY_LONG) → ``"hold"``.
+    Negative ladder → ``"null"`` (bearish ladder is not actionable for the
+    long-only Sleeve A).
+
+    M11.4.5: Loosened from ``>= 3`` to ``>= 2``. The original threshold
+    required Fisher major-buy on top of AIM_LONG, which fired only 2 times
+    in 9 years on daily SPY — making the 0.18-weighted RAF indicator dead
+    weight in the confluence sum. AIM_LONG (state +2) is "stochastic
+    confluence accumulator > 1 in bullish regime" — a meaningful signal
+    appropriate for a confluence input. FIRE_LONG remains the appropriate
+    threshold for a standalone trade trigger (which Sleeve A does not use).
     """
     out = pd.Series("hold", index=values.index, dtype=object)
-    out[values >= 3] = "fire"
+    out[values >= 2] = "fire"
     out[values < 0] = "null"
+    return out
+
+
+def _hilo_pro_signal(values: pd.Series) -> pd.Series:
+    """Hi/Lo Pro 5-band {-2, -1, 0, +1, +2} → cockpit fire/hold/null.
+
+    +2 (OB_EXTREME, ``%D > 95``) and +1 (OB, ``%D > 80``) → ``"fire"`` —
+    overbought stochastic readings during a confirmed uptrend are bullish
+    continuation signals (this is the trend-following interpretation, not
+    the contrarian one).
+    0 (MIDDLE) → ``"hold"``.
+    -1 (OS) and -2 (OS_EXTREME) → ``"null"``.
+
+    M11.4.5: Replaces the prior ``_ternary_signal(.., fire_at=1)`` mapping
+    which silently dropped the ±2 extreme bands by mapping them to "hold".
+    """
+    out = pd.Series("hold", index=values.index, dtype=object)
+    out[values >= 1] = "fire"
+    out[values <= -1] = "null"
     return out
 
 
