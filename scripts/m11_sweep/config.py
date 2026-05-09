@@ -16,6 +16,7 @@ SLEEVE_A_VERSION = "spy_canary_v1"
 REPO_ROOT = Path(os.path.expanduser("~/Documents/GitHub/optionsr-platform"))
 DATA_ROOT = Path(os.path.expanduser("~/optionsr-data"))
 CHAINS_ROOT = DATA_ROOT / "theta" / "chains_eod"
+INTRADAY_5M_ROOT = DATA_ROOT / "massive" / "stocks_intraday_5min"
 REPLAY_ROOT = DATA_ROOT / "m11_sweep" / "replays" / SLEEVE_A_VERSION
 FIXTURE_PATH = REPO_ROOT / "tests" / "fixtures" / "sleeve_a_baseline_v1.json"
 REPORT_PATH = REPO_ROOT / "experiments" / "sleeve_a" / "results" / "spy_canary_v1.md"
@@ -111,6 +112,23 @@ def smoke_config() -> CanaryConfig:
     base = CanaryConfig(
         sleeve=SleeveAParams(
             **{**asdict(base.sleeve), "start": "2024-01-02", "end": "2024-12-31"}
+        ),
+        wf=base.wf,
+        cpcv=base.cpcv,
+        pbo=base.pbo,
+        eight_gate=base.eight_gate,
+    )
+    return base
+
+def intraday_5m_smoke_config() -> CanaryConfig:
+    """M11.4-intraday: SPY 5-min Q1 2024 (only intraday data we have).
+
+    Plumbing + signal-density check on indicators' design timeframe.
+    """
+    base = CanaryConfig()
+    base = CanaryConfig(
+        sleeve=SleeveAParams(
+            **{**asdict(base.sleeve), "start": "2024-01-02", "end": "2024-04-03"}
         ),
         wf=base.wf,
         cpcv=base.cpcv,
