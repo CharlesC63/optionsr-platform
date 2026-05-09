@@ -1,0 +1,132 @@
+{
+  "backtest_summary": {
+    "per_symbol": {
+      "SPY": {
+        "data_sha": "b98050d4b87b4c79",
+        "equity_len": 0,
+        "final_equity_usd": 6000.0,
+        "final_pnl_usd": 0.0,
+        "first_chain_parquet": "01.parquet",
+        "last_chain_parquet": "12.parquet",
+        "n_bars_in": 252,
+        "n_bars_result": 252,
+        "n_chain_parquets": 12,
+        "n_losers": 0,
+        "n_trades": 0,
+        "n_winners": 0,
+        "raw_result_type": "BacktestResult",
+        "rich_unused_params": {
+          "daily_risk_cap_usd": 120.0,
+          "dte_max": 90,
+          "dte_min": 30,
+          "ema_periods": [
+            8,
+            13,
+            21,
+            34,
+            55,
+            89
+          ],
+          "ev_haircut": 0.5,
+          "iv_pctile_threshold": 0.6,
+          "kelly_fraction": 0.125,
+          "long_call_delta_max": 0.75,
+          "long_call_delta_min": 0.55,
+          "lookbacks": [
+            10,
+            20,
+            60,
+            120,
+            252
+          ],
+          "min_indicator_confluence": 4,
+          "per_name_cap_usd": 300.0,
+          "scale_in": false
+        }
+      }
+    }
+  },
+  "config": {
+    "cpcv": {
+      "embargo_pct": 0.01,
+      "n_groups": 10,
+      "n_test_groups": 2
+    },
+    "eight_gate": {
+      "maxdd_max": 0.2,
+      "min_trades": 100,
+      "sr_min": 1.0
+    },
+    "pbo": {
+      "n_splits": 16
+    },
+    "sleeve": {
+      "daily_risk_cap_usd": 120.0,
+      "dte_max": 90,
+      "dte_min": 30,
+      "emas": [
+        8,
+        13,
+        21,
+        34,
+        55,
+        89
+      ],
+      "end": "2024-12-31",
+      "ev_haircut": 0.5,
+      "iv_pctile_threshold": 0.6,
+      "kelly_fraction": 0.125,
+      "long_call_delta_max": 0.75,
+      "long_call_delta_min": 0.55,
+      "lookbacks": [
+        10,
+        20,
+        60,
+        120,
+        252
+      ],
+      "min_indicator_confluence": 4,
+      "per_name_cap_usd": 300.0,
+      "scale_in": false,
+      "sleeve_id": "A",
+      "sleeve_version": "spy_canary_v1",
+      "start": "2024-01-02",
+      "universe": [
+        "SPY"
+      ],
+      "vert_long_delta": 0.5,
+      "vert_short_delta": 0.3
+    },
+    "wf": {
+      "embargo_days": 5,
+      "maxdd_threshold": 0.25,
+      "min_trades": 10,
+      "sr_threshold": 0.8,
+      "step_months": 3,
+      "test_months": 6,
+      "train_months": 24
+    }
+  },
+  "config_hash": "2f36c318778aa5c3",
+  "cpcv": {
+    "_skipped": "trigger-only run; CPCV requires fit_predict_fn. Will be wired when sleeve A becomes a trainable model.",
+    "n_times_available": 252
+  },
+  "dsr": {
+    "_skipped": "no returns"
+  },
+  "eight_gate": {
+    "_skipped": "no returns"
+  },
+  "generated_utc": "2026-05-06T05:37:08.155808+00:00",
+  "git_dirty": true,
+  "git_sha": "3dc35244c948b14ca68a4fafc074690b1c131a20",
+  "pbo": {
+    "_skipped": "single-trial run; PBO requires >=2 trial columns. Will be wired in M11.5 sweep."
+  },
+  "schema_version": "1",
+  "sleeve_version": "spy_canary_v1",
+  "walk_forward": {
+    "_error": "run_walk_forward: TypeError(\"WalkForwardConfig.__init__() got an unexpected keyword argument 'train_months'\")"
+  }
+}

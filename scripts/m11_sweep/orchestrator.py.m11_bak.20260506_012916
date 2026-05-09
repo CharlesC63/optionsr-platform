@@ -1,0 +1,209 @@
+"""End-to-end driver: chains -> Backtest -> per-trade replay parquet.
+
+Adapter shims handle small signature drift between Backtest/BacktestConfig
+versions. If your local builds diverge significantly, edit `_build_bt_config`
+and `_run_backtest` only; downstream is signature-stable.
+"""
+from __future__ import annotations
+import inspect
+import json
+import logging
+import os
+from dataclasses import asdict
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+from .config import CanaryConfig, REPLAY_ROOT, CHAINS_ROOT
+from .loader import load_symbol, discover_parquets, hash_parquets
+
+log = logging.getLogger("m11_sweep.orchestrator")
+
+
+def _import_bt():
+    from optionsr_backtest import Backtest, BacktestConfig  # type: ignore
+    try:
+        from optionsr_backtest import TradeRecord  # type: ignore
+    except ImportError:
+        try:
+            from optionsr_backtest.backtest import TradeRecord  # type: ignore
+        except Exception:
+            TradeRecord = None  # type: ignore
+    try:
+        from optionsr_backtest import BacktestResult  # type: ignore
+    except ImportError:
+        try:
+            from optionsr_backtest.backtest import BacktestResult  # type: ignore
+        except Exception:
+            BacktestResult = None  # type: ignore
+    return Backtest, BacktestConfig, TradeRecord, BacktestResult
+
+
+def _import_replay_writer():
+    try:
+        from optionsr_backtest.replay_writer import ReplayWriter  # type: ignore
+        return ReplayWriter
+    except Exception:
+        try:
+            from optionsr_backtest.replay_writer import write_replay  # type: ignore
+            return write_replay
+        except Exception as e:
+            raise ImportError("replay_writer not available") from e
+
+
+def _build_bt_config(cfg: CanaryConfig, symbol: str):
+    _, BacktestConfig, _, _ = _import_bt()
+    sleeve = cfg.sleeve
+
+    # introspect BacktestConfig fields
+    fields = set()
+    if hasattr(BacktestConfig, "__dataclass_fields__"):
+        fields = set(BacktestConfig.__dataclass_fields__.keys())
+    elif hasattr(BacktestConfig, "model_fields"):
+        fields = set(BacktestConfig.model_fields.keys())
+
+    # superset of likely names; pass only those that exist
+    candidate = {
+        "symbol": symbol,
+        "universe": [symbol],
+        "start": sleeve.start,
+        "end": sleeve.end,
+        "start_date": sleeve.start,
+        "end_date": sleeve.end,
+        "emas": list(sleeve.emas),
+        "ema_periods": list(sleeve.emas),
+        "min_indicator_confluence": sleeve.min_indicator_confluence,
+        "indicator_confluence_min": sleeve.min_indicator_confluence,
+        "lookbacks": list(sleeve.lookbacks),
+        "ensemble_lookbacks": list(sleeve.lookbacks),
+        "dte_min": sleeve.dte_min,
+        "dte_max": sleeve.dte_max,
+        "long_call_delta_min": sleeve.long_call_delta_min,
+        "long_call_delta_max": sleeve.long_call_delta_max,
+        "vert_long_delta": sleeve.vert_long_delta,
+        "vert_short_delta": sleeve.vert_short_delta,
+        "iv_pctile_threshold": sleeve.iv_pctile_threshold,
+        "ev_haircut": sleeve.ev_haircut,
+        "kelly_fraction": sleeve.kelly_fraction,
+        "per_name_cap": sleeve.per_name_cap_usd,
+        "per_name_cap_usd": sleeve.per_name_cap_usd,
+        "daily_risk_cap": sleeve.daily_risk_cap_usd,
+        "daily_risk_cap_usd": sleeve.daily_risk_cap_usd,
+        "scale_in": sleeve.scale_in,
+        "trigger_only": not sleeve.scale_in,
+        "sleeve_id": sleeve.sleeve_id,
+        "sleeve_version": sleeve.sleeve_version,
+    }
+    if fields:
+        kept = {k: v for k, v in candidate.items() if k in fields}
+    else:
+        # no introspection — just pass and hope
+        kept = candidate
+    log.info("BacktestConfig kwargs accepted: %s", sorted(kept))
+    return BacktestConfig(**kept)
+
+
+def _run_backtest(bt_cfg, chains, replay_dir: Path):
+    Backtest, _, _, _ = _import_bt()
+    replay_dir.mkdir(parents=True, exist_ok=True)
+
+    # introspect Backtest constructor
+    init_sig = inspect.signature(Backtest.__init__)
+    params = init_sig.parameters
+
+    init_kw: Dict[str, Any] = {}
+    for k in ("config", "cfg"):
+        if k in params:
+            init_kw[k] = bt_cfg
+            break
+    for k, v in (
+        ("chains", chains),
+        ("data", chains),
+        ("replay_dir", str(replay_dir)),
+        ("replay_path", str(replay_dir)),
+        ("write_replay", True),
+    ):
+        if k in params:
+            init_kw[k] = v
+
+    bt = Backtest(**init_kw) if init_kw else Backtest(bt_cfg)
+
+    # locate run method
+    for name in ("run", "execute", "backtest", "run_full"):
+        fn = getattr(bt, name, None)
+        if callable(fn):
+            run_sig = inspect.signature(fn)
+            run_kw: Dict[str, Any] = {}
+            if "chains" in run_sig.parameters and "chains" not in init_kw:
+                run_kw["chains"] = chains
+            if "data" in run_sig.parameters and "data" not in init_kw:
+                run_kw["data"] = chains
+            if "replay_dir" in run_sig.parameters and "replay_dir" not in init_kw:
+                run_kw["replay_dir"] = str(replay_dir)
+            return fn(**run_kw) if run_kw else fn()
+    raise RuntimeError("Backtest has no run/execute/backtest method")
+
+
+def _trades_from_result(result) -> List[Any]:
+    for attr in ("trades", "trade_records", "records"):
+        v = getattr(result, attr, None)
+        if v is not None:
+            return list(v)
+    if isinstance(result, dict):
+        for k in ("trades", "trade_records"):
+            if k in result:
+                return list(result[k])
+    return []
+
+
+def _equity_curve(result) -> List[float]:
+    for attr in ("equity_curve", "equity", "pnl_curve", "cumulative_pnl"):
+        v = getattr(result, attr, None)
+        if v is not None:
+            try:
+                return list(v)
+            except Exception:
+                pass
+    if isinstance(result, dict):
+        for k in ("equity_curve", "equity", "cumulative_pnl"):
+            if k in result:
+                return list(result[k])
+    return []
+
+
+def run_canary_backtest(cfg: CanaryConfig, replay_root: Optional[Path] = None) -> Dict[str, Any]:
+    """Run Sleeve A trigger-only on SPY for cfg.sleeve.start..end. Returns dict
+    with trades, equity, replay paths, data fingerprint."""
+    replay_root = replay_root or REPLAY_ROOT
+    sleeve = cfg.sleeve
+    out: Dict[str, Any] = {"per_symbol": {}}
+
+    for symbol in sleeve.universe:
+        log.info("loading %s %s..%s", symbol, sleeve.start, sleeve.end)
+        paths = discover_parquets(symbol, sleeve.start, sleeve.end, CHAINS_ROOT)
+        if not paths:
+            raise FileNotFoundError(f"no parquets for {symbol}")
+        data_sha = hash_parquets(paths)
+        chains = load_symbol(symbol, sleeve.start, sleeve.end, CHAINS_ROOT)
+
+        bt_cfg = _build_bt_config(cfg, symbol)
+        replay_dir = replay_root / symbol
+        result = _run_backtest(bt_cfg, chains, replay_dir)
+
+        trades = _trades_from_result(result)
+        equity = _equity_curve(result)
+
+        out["per_symbol"][symbol] = {
+            "n_trades": len(trades),
+            "n_replay_files": len(list(replay_dir.glob("*.parquet"))) if replay_dir.exists() else 0,
+            "data_sha": data_sha,
+            "n_parquets": len(paths),
+            "first_parquet": paths[0].name,
+            "last_parquet": paths[-1].name,
+            "equity_len": len(equity),
+            "raw_result_type": type(result).__name__,
+        }
+        out[f"_result_{symbol}"] = result  # caller uses this for metrics
+        out[f"_trades_{symbol}"] = trades
+        out[f"_equity_{symbol}"] = equity
+
+    return out
