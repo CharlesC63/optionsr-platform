@@ -1,0 +1,115 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://optionsr.io/schemas/reconciliation_report.v1.json",
+  "title": "ReconciliationReport",
+  "description": "Monitor Agent publishes the daily reconciliation summary at 17:00 ET. Compares broker positions vs. internal trade_ledger state. Any divergence > $1 triggers an alert. Broadcast to ALL agents.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "trace_id",
+    "schema_version",
+    "emitted_at",
+    "report_date",
+    "report_ts",
+    "reconciliation_status",
+    "positions_matched",
+    "positions_divergent",
+    "total_positions",
+    "total_pnl_internal",
+    "total_pnl_broker"
+  ],
+  "properties": {
+    "trace_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "schema_version": {
+      "type": "integer",
+      "const": 1
+    },
+    "emitted_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "report_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Trading date this report covers"
+    },
+    "report_ts": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Exact timestamp of reconciliation run (target: 17:00 ET = 22:00 UTC)"
+    },
+    "reconciliation_status": {
+      "type": "string",
+      "enum": ["clean", "divergent", "error"],
+      "description": "clean=all positions match, divergent=one or more > $1 divergence, error=reconciliation run failed"
+    },
+    "positions_matched": {
+      "type": "integer",
+      "description": "Number of positions that matched exactly"
+    },
+    "positions_divergent": {
+      "type": "integer",
+      "description": "Number of positions with divergence > $1"
+    },
+    "total_positions": {
+      "type": "integer"
+    },
+    "total_pnl_internal": {
+      "type": "string",
+      "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+      "description": "Total P&L from internal trade_ledger (decimal string)"
+    },
+    "total_pnl_broker": {
+      "type": "string",
+      "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+      "description": "Total P&L from broker positions (decimal string)"
+    },
+    "pnl_divergence": {
+      "type": "string",
+      "pattern": "^-?[0-9]+\\.[0-9]{2,4}$",
+      "description": "total_pnl_internal - total_pnl_broker (decimal string)"
+    },
+    "divergent_positions": {
+      "type": "array",
+      "description": "Details of divergent positions",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["trade_id", "underlying", "internal_value", "broker_value", "divergence"],
+        "properties": {
+          "trade_id": { "type": "string" },
+          "underlying": { "type": "string" },
+          "internal_value": { "type": "string" },
+          "broker_value": { "type": "string" },
+          "divergence": { "type": "string" },
+          "notes": { "type": "string" }
+        }
+      }
+    },
+    "per_sleeve_summary": {
+      "type": "array",
+      "description": "Per-sleeve P&L and trade count summary",
+      "items": {
+        "type": "object",
+        "properties": {
+          "sleeve_id": { "type": "string" },
+          "trades_today": { "type": "integer" },
+          "pnl_today": { "type": "string" },
+          "open_positions": { "type": "integer" }
+        }
+      }
+    },
+    "circuit_breakers_active": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "List of active circuit breaker scopes at report time"
+    },
+    "error_message": {
+      "type": ["string", "null"],
+      "description": "Error detail if reconciliation_status is 'error'"
+    }
+  }
+}
