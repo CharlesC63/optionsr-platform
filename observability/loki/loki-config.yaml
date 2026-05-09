@@ -1,0 +1,57 @@
+# Loki configuration for OptionsR local development.
+#
+# Loki ingests structured JSON logs emitted by structlog from each agent and
+# service. In dev, log shipping is handled by Promtail (see promtail-config.yaml
+# alongside this file when added). In AWS staging/prod, AWS for Fluent Bit on
+# each ECS task forwards container stdout to Loki running on a separate task.
+#
+# Phase 0 configuration is filesystem-backed for simple local testing.
+
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9096
+  log_level: info
+
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: /loki
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+  replication_factor: 1
+  ring:
+    kind: inmemory
+
+schema_config:
+  configs:
+    - from: 2026-01-01
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+ruler:
+  alertmanager_url: http://alertmanager:9093
+
+limits_config:
+  reject_old_samples: true
+  reject_old_samples_max_age: 168h
+  max_query_length: 720h
+  max_query_parallelism: 16
+  retention_period: 720h
+
+compactor:
+  working_directory: /loki/compactor
+  compaction_interval: 10m
+  retention_enabled: true
+  delete_request_store: filesystem
+
+# Tenant configuration is single-tenant in dev. In prod, OptionsR uses
+# org_id headers to separate live trading logs from research logs.
+analytics:
+  reporting_enabled: false
